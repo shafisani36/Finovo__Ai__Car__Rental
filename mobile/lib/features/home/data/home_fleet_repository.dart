@@ -44,7 +44,10 @@ class ApiHomeFleetRepository implements HomeFleetRepository {
       '/vehicles',
       queryParameters: queryParameters,
     );
-    return VehicleListPage.fromJson(payload, resolveImageUrl: _resolveImageUrl);
+    return VehicleListPage.fromJson(
+      payload,
+      resolveImageUrl: (value) => resolveVehicleImageUrl(_client, value),
+    );
   }
 
   @override
@@ -56,11 +59,11 @@ class ApiHomeFleetRepository implements HomeFleetRepository {
   @override
   Future<List<VehicleCategory>> fetchCategories() =>
       _categoryRepository.getCategories();
+}
 
-  String? _resolveImageUrl(String? value) {
-    if (value == null || value.isEmpty) return null;
-    final uri = Uri.tryParse(value);
-    if (uri != null && uri.hasScheme) return uri.toString();
-    return _client.serverOrigin.resolve(value).toString();
-  }
+String? resolveVehicleImageUrl(ApiClient client, String? value) {
+  if (value == null || value.isEmpty) return null;
+  final uri = Uri.tryParse(value);
+  if (uri != null && uri.hasScheme) return uri.toString();
+  return client.serverOrigin.resolve(value).toString();
 }

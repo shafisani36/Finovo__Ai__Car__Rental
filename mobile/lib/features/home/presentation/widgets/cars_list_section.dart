@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_text_theme.dart';
 import '../../models/vehicle_list_item.dart';
 import '../home_fleet_controller.dart';
+import 'vehicle_display.dart';
+import '../../../vehicle_details/presentation/screens/vehicle_details_screen.dart';
 
 class CarsListSection extends StatefulWidget {
   const CarsListSection({
@@ -15,7 +18,7 @@ class CarsListSection extends StatefulWidget {
   });
 
   final HomeFleetController controller;
-  final VoidCallback onSignIn;
+  final FutureOr<void> Function() onSignIn;
 
   @override
   State<CarsListSection> createState() => _CarsListSectionState();
@@ -281,14 +284,20 @@ class _CarsListSectionState extends State<CarsListSection> {
         _TableCell(
           width: 90,
           child: Text(
-            '\$${_formatRate(vehicle.dailyRate)} / day',
+            '\$${formatVehicleRate(vehicle.dailyRate)} / day',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
         ),
-        _TableCell(width: 108, child: _statusChip(vehicle.status)),
-        _TableCell(width: 112, child: _actions()),
+        _TableCell(
+          width: 108,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: VehicleStatusChip(status: vehicle.status),
+          ),
+        ),
+        _TableCell(width: 128, child: _actions(vehicle)),
       ],
       backgroundColor: color,
     );
@@ -398,63 +407,37 @@ class _CarsListSectionState extends State<CarsListSection> {
     );
   }
 
-  Widget _statusChip(String status) {
-    final appearance = switch (status) {
-      'AVAILABLE' => (
-        'Available',
-        const Color(0xff16845b),
-        const Color(0xffe6f7ef),
-      ),
-      'RENTED' => ('Rented', const Color(0xff2563eb), const Color(0xffe7eeff)),
-      'MAINTENANCE' => (
-        'Maintenance',
-        const Color(0xffd97706),
-        const Color(0xfffff3df),
-      ),
-      'RESERVED' => (
-        'Reserved',
-        const Color(0xff2563eb),
-        const Color(0xffe7eeff),
-      ),
-      _ => (status, AppColors.textSecondary, const Color(0xfff2f1f5)),
-    };
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-        decoration: BoxDecoration(
-          color: appearance.$3,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Text(
-          appearance.$1,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.subtitle3.copyWith(
-            fontSize: 9,
-            color: appearance.$2,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _actions() => const Row(
+  Widget _actions(VehicleListItem vehicle) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       SizedBox(
-        width: 23,
-        child: Icon(
-          Icons.visibility_outlined,
-          size: 14,
-          color: Color(0xff6b6280),
+        width: 40,
+        height: 40,
+        child: IconButton(
+          tooltip: 'View car',
+          onPressed: () => Navigator.of(context).push(
+            CupertinoPageRoute<void>(
+              builder: (_) => VehicleDetailsScreen(
+                vehicleId: vehicle.id,
+                initialBrand: vehicle.brand,
+                initialModel: vehicle.model,
+                onSignIn: widget.onSignIn,
+              ),
+            ),
+          ),
+          padding: EdgeInsets.zero,
+          icon: const Icon(
+            Icons.visibility_outlined,
+            size: 14,
+            color: Color(0xff6b6280),
+          ),
         ),
       ),
-      SizedBox(
+      const SizedBox(
         width: 23,
         child: Icon(Icons.edit_outlined, size: 14, color: Color(0xff6b6280)),
       ),
-      SizedBox(
+      const SizedBox(
         width: 23,
         child: Icon(Icons.delete_outline, size: 14, color: Color(0xffdc5555)),
       ),
@@ -556,10 +539,6 @@ class _CarsListSectionState extends State<CarsListSection> {
       ),
     );
   }
-
-  String _formatRate(double rate) => rate == rate.roundToDouble()
-      ? rate.toStringAsFixed(0)
-      : rate.toStringAsFixed(2);
 }
 
 class _TableCell {
