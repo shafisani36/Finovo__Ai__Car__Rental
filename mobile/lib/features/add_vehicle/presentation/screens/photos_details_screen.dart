@@ -42,7 +42,7 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
   }
 
   Future<void> _choosePhotos() async {
-    final remaining = 6 - widget.draft.photos.length;
+    final remaining = 6 - widget.draft.totalPhotoCount;
     if (remaining <= 0) {
       _showMessage('A maximum of 6 photos can be added.');
       return;
@@ -94,8 +94,15 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
 
       if (!mounted) return;
       setState(() {
+        if (widget.draft.totalPhotoCount == 0) {
+          widget.draft.primaryPhotoIndex = 0;
+        }
         widget.draft.photos.addAll(additions);
         widget.draft.uploadedPhotos = null;
+        widget.draft.photosChanged = true;
+        if (widget.draft.isEdit) {
+          widget.draft.hasUnsavedChanges = true;
+        }
       });
     } catch (error) {
       if (mounted) _showMessage('Could not read the selected photos: $error');
@@ -114,14 +121,38 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
 
   void _removePhoto(int index) {
     setState(() {
-      widget.draft.photos.removeAt(index);
+      final existingCount = widget.draft.existingPhotos.length;
+      if (index < existingCount) {
+        widget.draft.existingPhotos.removeAt(index);
+      } else {
+        widget.draft.photos.removeAt(index - existingCount);
+      }
+      if (widget.draft.primaryPhotoIndex == index) {
+        widget.draft.primaryPhotoIndex = 0;
+      } else if (widget.draft.primaryPhotoIndex > index) {
+        widget.draft.primaryPhotoIndex--;
+      }
       widget.draft.uploadedPhotos = null;
+      widget.draft.photosChanged = true;
+      if (widget.draft.isEdit) widget.draft.hasUnsavedChanges = true;
+    });
+  }
+
+  void _setPrimaryPhoto(int index) {
+    setState(() {
+      widget.draft.primaryPhotoIndex = index;
+      widget.draft.photosChanged = true;
+      if (widget.draft.isEdit) widget.draft.hasUnsavedChanges = true;
     });
   }
 
   void _continue() {
-    if (widget.draft.photos.length < 4) {
+    if (widget.draft.totalPhotoCount < 4) {
       _showMessage('Add at least 4 vehicle photos to continue.');
+      return;
+    }
+    if (widget.draft.totalPhotoCount > 6) {
+      _showMessage('A maximum of 6 vehicle photos can be added.');
       return;
     }
     widget.draft
@@ -143,17 +174,18 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final photos = widget.draft.photos;
+    final draft = widget.draft;
+    final photoCount = draft.totalPhotoCount;
     return AddVehicleScaffold(
       title: 'Photos & Details',
       step: 4,
-      primaryLabel: 'Review & Publish',
+      primaryLabel: draft.isEdit ? 'Review & Save' : 'Review & Publish',
       onPrimary: _continue,
       child: Column(
         children: [
           FormCard(
             title: 'Photos',
-            subtitle: 'Add 4 to 6 high-quality vehicle photos',
+            subtitle: 'Keep 4 to 6 high-quality vehicle photos',
             icon: Icons.image_outlined,
             child: Column(
               children: [
@@ -198,26 +230,42 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
                     ],
                   ),
                 ),
-                if (photos.isNotEmpty) ...[
+                if (photoCount > 0) ...[
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 92,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
-                      itemCount: photos.length,
+                      itemCount: photoCount,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (context, index) {
-                        final photo = photos[index];
+                        final isExisting = index < draft.existingPhotos.length;
+                        final image = isExisting
+                            ? Image.network(
+                                draft.existingPhotos[index].url,
+                                width: 92,
+                                height: 92,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const SizedBox(
+                                  width: 92,
+                                  height: 92,
+                                  child: Icon(Icons.broken_image_outlined),
+                                ),
+                              )
+                            : Image.memory(
+                                draft
+                                    .photos[index - draft.existingPhotos.length]
+                                    .bytes,
+                                width: 92,
+                                height: 92,
+                                fit: BoxFit.cover,
+                              );
+                        final isPrimary = index == draft.primaryPhotoIndex;
                         return Stack(
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(8),
-                              child: Image.memory(
-                                photo.bytes,
-                                width: 92,
-                                height: 92,
-                                fit: BoxFit.cover,
-                              ),
+                              child: image,
                             ),
                             Positioned(
                               top: 2,
@@ -236,6 +284,35 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
                                 icon: const Icon(Icons.close, size: 17),
                               ),
                             ),
+                            Positioned(
+                              bottom: 1,
+                              left: 1,
+                              child: InkWell(
+                                onTap: () => _setPrimaryPhoto(index),
+                                borderRadius: BorderRadius.circular(6),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isPrimary
+                                        ? AppColors.primary
+                                        : AppColors.white,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    isPrimary ? 'Primary' : 'Set primary',
+                                    style: TextStyle(
+                                      color: isPrimary
+                                          ? AppColors.white
+                                          : AppColors.textPrimary,
+                                      fontSize: 8,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
                         );
                       },
@@ -246,9 +323,9 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    '${photos.length} of 4-6 photos selected',
+                    '$photoCount of 4-6 photos selected',
                     style: AppTextStyles.subtitle3.copyWith(
-                      color: photos.length >= 4
+                      color: photoCount >= 4
                           ? AppColors.textSecondary
                           : AppColors.red,
                     ),
@@ -270,6 +347,13 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
                   label: "Notes",
                   controller: _notesController,
                   maxLines: 4,
+                  onChanged: (_) {
+                    if (draft.isEdit) {
+                      draft
+                        ..notes = _notesController.text
+                        ..hasUnsavedChanges = true;
+                    }
+                  },
                 ),
               ],
             ),
@@ -287,7 +371,14 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
                   style: AppTextStyles.subtitle3,
                 ),
                 value: _isPublicCatalog,
-                onChanged: (value) => setState(() => _isPublicCatalog = value),
+                onChanged: (value) => setState(() {
+                  _isPublicCatalog = value;
+                  if (draft.isEdit) {
+                    draft
+                      ..isPublicCatalog = value
+                      ..hasUnsavedChanges = true;
+                  }
+                }),
               ),
             ),
           ),

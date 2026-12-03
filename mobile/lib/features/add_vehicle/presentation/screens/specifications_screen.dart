@@ -4,6 +4,7 @@ import 'package:rental_car/core/widgets/app_dropdown_field.dart';
 import 'package:rental_car/core/widgets/app_field_label.dart';
 import 'package:rental_car/core/widgets/app_text_field.dart';
 import 'package:rental_car/features/add_vehicle/models/add_vehicle_draft.dart';
+import 'package:rental_car/features/add_vehicle/models/edit_vehicle_payload.dart';
 import 'package:rental_car/features/add_vehicle/presentation/widgets/form_card.dart';
 
 import '../../../../app/theme/app_colors.dart';
@@ -20,6 +21,23 @@ class SpecificationsScreen extends StatefulWidget {
 }
 
 class _SpecificationsScreenState extends State<SpecificationsScreen> {
+  static const _colors = [
+    'Black',
+    'White',
+    'Silver',
+    'Gray',
+    'Red',
+    'Blue',
+    'Green',
+    'Yellow',
+    'Orange',
+    'Brown',
+    'Beige',
+    'Gold',
+    'Purple',
+    'Other',
+  ];
+
   final _formKey = GlobalKey<FormState>();
   late final _colorController = TextEditingController(text: widget.draft.color);
   late final _mileageController = TextEditingController(
@@ -44,7 +62,7 @@ class _SpecificationsScreenState extends State<SpecificationsScreen> {
       ..fuelType = _fuelType
       ..seats = _seats
       ..doors = _doors
-      ..color = _colorController.text.trim()
+      ..color = cleanVehicleColor(_colorController.text)
       ..mileage = _mileageController.text.trim();
     Navigator.push(
       context,
@@ -72,9 +90,13 @@ class _SpecificationsScreenState extends State<SpecificationsScreen> {
               ChoiceRow(
                 labels: const ['Automatic', 'Manual'],
                 selected: _transmission == 'AUTOMATIC' ? 0 : 1,
-                onSelect: (index) => setState(
-                  () => _transmission = index == 0 ? 'AUTOMATIC' : 'MANUAL',
-                ),
+                onSelect: (index) => setState(() {
+                  _transmission = index == 0 ? 'AUTOMATIC' : 'MANUAL';
+                  if (widget.draft.isEdit) {
+                    widget.draft.transmission = _transmission;
+                  }
+                  _markChanged();
+                }),
               ),
               const SizedBox(height: 12),
               const AppFieldLabel('Fuel Type', required: true),
@@ -86,14 +108,13 @@ class _SpecificationsScreenState extends State<SpecificationsScreen> {
                   'HYBRID',
                   'ELECTRIC',
                 ].indexOf(_fuelType),
-                onSelect: (index) => setState(
-                  () => _fuelType = [
-                    'PETROL',
-                    'DIESEL',
-                    'HYBRID',
-                    'ELECTRIC',
-                  ][index],
-                ),
+                onSelect: (index) => setState(() {
+                  _fuelType = ['PETROL', 'DIESEL', 'HYBRID', 'ELECTRIC'][index];
+                  if (widget.draft.isEdit) {
+                    widget.draft.fuelType = _fuelType;
+                  }
+                  _markChanged();
+                }),
               ),
               const SizedBox(height: 12),
               Row(
@@ -104,7 +125,13 @@ class _SpecificationsScreenState extends State<SpecificationsScreen> {
                       value: _seats,
                       minimum: 1,
                       maximum: 20,
-                      onChanged: (value) => setState(() => _seats = value),
+                      onChanged: (value) => setState(() {
+                        _seats = value;
+                        if (widget.draft.isEdit) {
+                          widget.draft.seats = value;
+                        }
+                        _markChanged();
+                      }),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -114,7 +141,13 @@ class _SpecificationsScreenState extends State<SpecificationsScreen> {
                       value: _doors,
                       minimum: 1,
                       maximum: 10,
-                      onChanged: (value) => setState(() => _doors = value),
+                      onChanged: (value) => setState(() {
+                        _doors = value;
+                        if (widget.draft.isEdit) {
+                          widget.draft.doors = value;
+                        }
+                        _markChanged();
+                      }),
                     ),
                   ),
                 ],
@@ -124,27 +157,16 @@ class _SpecificationsScreenState extends State<SpecificationsScreen> {
                 label: "Color",
                 required: false,
                 hint: "Select Color",
-                items: const [
-                  'Black',
-                  'White',
-                  'Silver',
-                  'Gray',
-                  'Red',
-                  'Blue',
-                  'Green',
-                  'Yellow',
-                  'Orange',
-                  'Brown',
-                  'Beige',
-                  'Gold',
-                  'Purple',
-                  'Other',
-                ],
-                value: _colorController.text.isEmpty
-                    ? null
-                    : _colorController.text,
+                items: _colors,
+                value: _colors.contains(_colorController.text)
+                    ? _colorController.text
+                    : null,
                 onChanged: (value) => setState(() {
                   _colorController.text = value ?? '';
+                  if (widget.draft.isEdit) {
+                    widget.draft.color = cleanVehicleColor(value ?? '');
+                  }
+                  _markChanged();
                 }),
               ),
               const SizedBox(height: 12),
@@ -157,6 +179,10 @@ class _SpecificationsScreenState extends State<SpecificationsScreen> {
                 keyboardType: .numberWithOptions(decimal: true),
                 textInputAction: .done,
                 maxLength: 50,
+                onChanged: (value) {
+                  if (widget.draft.isEdit) widget.draft.mileage = value;
+                  _markChanged();
+                },
                 validator: (value) {
                   final mileage = int.tryParse(value?.trim() ?? '');
 
@@ -171,6 +197,10 @@ class _SpecificationsScreenState extends State<SpecificationsScreen> {
         ),
       ),
     );
+  }
+
+  void _markChanged() {
+    if (widget.draft.isEdit) widget.draft.hasUnsavedChanges = true;
   }
 }
 

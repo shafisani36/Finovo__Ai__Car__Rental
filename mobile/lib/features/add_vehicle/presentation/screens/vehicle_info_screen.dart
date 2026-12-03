@@ -58,6 +58,7 @@ class _VehicleInfoScreenState extends State<VehicleInfoScreen> {
 
   @override
   void dispose() {
+    widget.draft.discardPermission.dispose();
     _modelController.dispose();
     _registrationController.dispose();
     super.dispose();
@@ -78,120 +79,206 @@ class _VehicleInfoScreenState extends State<VehicleInfoScreen> {
     );
   }
 
+  Future<void> _confirmDiscard() async {
+    if (_confirmingDiscard) return;
+    _confirmingDiscard = true;
+    if (!widget.draft.hasUnsavedChanges) {
+      _confirmingDiscard = false;
+      _allowDiscard();
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard changes?'),
+        content: const Text('Your unsaved vehicle changes will be lost.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep editing'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    _confirmingDiscard = false;
+    if (discard == true && mounted) {
+      _allowDiscard();
+    }
+  }
+
+  void _allowDiscard() {
+    widget.draft.discardConfirmed = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
+  }
+
+  bool _confirmingDiscard = false;
+
   @override
   Widget build(BuildContext context) {
-    return AddVehicleScaffold(
-      title: 'Vehicle Info',
-      step: 1,
-      primaryLabel: _isLoadingCategories
-          ? 'Loading categories...'
-          : 'Continue to Specifications',
-      onPrimary: _onContinue,
-      isSubmitting: _isLoadingCategories,
-      child: FormCard(
-        title: 'Identification',
-        subtitle: 'Basic information about the vehicle',
-        icon: Icons.article_outlined,
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AppDropdownField<String>(
-                label: 'Brand',
-                required: true,
-                hint: 'Select brand',
-                items: _brands,
-                value: _brand,
-                onChanged: (v) => setState(() => _brand = v),
-              ),
-              const SizedBox(height: 12),
-              FutureBuilder<List<VehicleCategory>>(
-                future: _categories,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Could not load vehicle categories.',
-                          style: TextStyle(color: Colors.red.shade700),
-                        ),
-                        TextButton(
-                          onPressed: _retryCategories,
-                          child: const Text('Try again'),
-                        ),
-                      ],
-                    );
-                  }
-                  final categories = snapshot.data ?? const <VehicleCategory>[];
-                  final selected = categories
-                      .where(
-                        (category) => category.id == widget.draft.category?.id,
-                      )
-                      .firstOrNull;
-                  return AppDropdownField<VehicleCategory>(
-                    label: 'Category',
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.draft.discardPermission,
+      builder: (context, discardAllowed, _) => PopScope(
+        canPop: !widget.draft.isEdit || discardAllowed,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && widget.draft.isEdit && !discardAllowed) {
+            _confirmDiscard();
+          }
+        },
+        child: AddVehicleScaffold(
+          title: 'Vehicle Info',
+          step: 1,
+          primaryLabel: _isLoadingCategories
+              ? 'Loading categories...'
+              : 'Continue to Specifications',
+          onPrimary: _onContinue,
+          isSubmitting: _isLoadingCategories,
+          child: FormCard(
+            title: 'Identification',
+            subtitle: 'Basic information about the vehicle',
+            icon: Icons.article_outlined,
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppDropdownField<String>(
+                    label: 'Brand',
                     required: true,
-                    hint: snapshot.connectionState == ConnectionState.waiting
-                        ? 'Loading categories...'
-                        : 'Select category',
-                    items: categories,
-                    value: selected,
-                    itemLabel: (category) => category.name,
-                    enabled: snapshot.connectionState == ConnectionState.done,
-                    onChanged: (value) =>
-                        setState(() => widget.draft.category = value),
-                  );
-                },
+                    hint: 'Select brand',
+                    items: _brand != null && !_brands.contains(_brand)
+                        ? [..._brands, _brand!]
+                        : _brands,
+                    value: _brand,
+                    onChanged: (v) => setState(() {
+                      _brand = v;
+                      if (widget.draft.isEdit) {
+                        widget.draft.brand = v;
+                        widget.draft.hasUnsavedChanges = true;
+                      }
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  FutureBuilder<List<VehicleCategory>>(
+                    future: _categories,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Could not load vehicle categories.',
+                              style: TextStyle(color: Colors.red.shade700),
+                            ),
+                            TextButton(
+                              onPressed: _retryCategories,
+                              child: const Text('Try again'),
+                            ),
+                          ],
+                        );
+                      }
+                      final categories =
+                          snapshot.data ?? const <VehicleCategory>[];
+                      final selected = categories
+                          .where(
+                            (category) =>
+                                category.id == widget.draft.category?.id,
+                          )
+                          .firstOrNull;
+                      return AppDropdownField<VehicleCategory>(
+                        label: 'Category',
+                        required: true,
+                        hint:
+                            snapshot.connectionState == ConnectionState.waiting
+                            ? 'Loading categories...'
+                            : 'Select category',
+                        items: categories,
+                        value: selected,
+                        itemLabel: (category) => category.name,
+                        enabled:
+                            snapshot.connectionState == ConnectionState.done,
+                        onChanged: (value) => setState(() {
+                          widget.draft.category = value;
+                          if (widget.draft.isEdit) {
+                            widget.draft.hasUnsavedChanges = true;
+                          }
+                        }),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  AppTextField(
+                    label: 'Model',
+                    required: true,
+                    hint: 'e.g. Corolla',
+                    maxLength: 100,
+                    controller: _modelController,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    onChanged: (_) {
+                      if (widget.draft.isEdit) {
+                        widget.draft.model = _modelController.text;
+                        widget.draft.hasUnsavedChanges = true;
+                      }
+                    },
+                    validator: (value) {
+                      final model = value?.trim() ?? '';
+                      if (model.isEmpty) return 'Model is required';
+                      if (model.length > 64) {
+                        return 'Model must be 64 characters or fewer';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  AppDropdownField<int>(
+                    label: 'Year',
+                    required: true,
+                    items: _years,
+                    value: _year,
+                    onChanged: (v) => setState(() {
+                      _year = v ?? _year;
+                      if (widget.draft.isEdit) {
+                        widget.draft.year = _year;
+                        widget.draft.hasUnsavedChanges = true;
+                      }
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  AppTextField(
+                    label: 'Registration Number',
+                    required: true,
+                    hint: 'e.g. ABC-1234',
+                    maxLength: 50,
+                    controller: _registrationController,
+                    textCapitalization: TextCapitalization.characters,
+                    textInputAction: TextInputAction.done,
+                    onChanged: (_) {
+                      if (widget.draft.isEdit) {
+                        widget.draft.registrationNumber =
+                            _registrationController.text;
+                        widget.draft.hasUnsavedChanges = true;
+                      }
+                    },
+                    validator: (value) {
+                      final registration = value?.trim() ?? '';
+                      if (registration.isEmpty) {
+                        return 'Registration number is required';
+                      }
+                      if (registration.length > 32) {
+                        return 'Registration number must be 32 characters or fewer';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
-              AppTextField(
-                label: 'Model',
-                required: true,
-                hint: 'e.g. Corolla',
-                maxLength: 100,
-                controller: _modelController,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                validator: (value) {
-                  final model = value?.trim() ?? '';
-                  if (model.isEmpty) return 'Model is required';
-                  if (model.length > 64) {
-                    return 'Model must be 64 characters or fewer';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              AppDropdownField<int>(
-                label: 'Year',
-                required: true,
-                items: _years,
-                value: _year,
-                onChanged: (v) => setState(() => _year = v ?? _year),
-              ),
-              const SizedBox(height: 12),
-              AppTextField(
-                label: 'Registration Number',
-                required: true,
-                hint: 'e.g. ABC-1234',
-                maxLength: 50,
-                controller: _registrationController,
-                textCapitalization: TextCapitalization.characters,
-                textInputAction: TextInputAction.done,
-                validator: (value) {
-                  final registration = value?.trim() ?? '';
-                  if (registration.isEmpty) {
-                    return 'Registration number is required';
-                  }
-                  if (registration.length > 32) {
-                    return 'Registration number must be 32 characters or fewer';
-                  }
-                  return null;
-                },
-              ),
-            ],
+            ),
           ),
         ),
       ),

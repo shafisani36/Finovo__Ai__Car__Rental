@@ -114,6 +114,12 @@ class _PricingScreenState extends State<PricingScreen> {
                               on
                                   ? _availableFor.remove(label)
                                   : _availableFor.add(label);
+                              if (widget.draft.isEdit) {
+                                widget.draft.availableFor = _availableFor.join(
+                                  ',',
+                                );
+                              }
+                              _markChanged();
                             }),
                       borderRadius: BorderRadius.circular(8),
                       child: Container(
@@ -158,6 +164,10 @@ class _PricingScreenState extends State<PricingScreen> {
                   decimal: true,
                 ),
                 textInputAction: .next,
+                onChanged: (value) {
+                  if (widget.draft.isEdit) widget.draft.dailyRate = value;
+                  _markChanged();
+                },
                 validator: (value) => _validateRate(value, required: true),
               ),
               if (_availableFor.contains('Weekly')) ...[
@@ -171,6 +181,10 @@ class _PricingScreenState extends State<PricingScreen> {
                     decimal: true,
                   ),
                   textInputAction: .next,
+                  onChanged: (value) {
+                    if (widget.draft.isEdit) widget.draft.weeklyRate = value;
+                    _markChanged();
+                  },
                   validator: (value) => _validateRate(value, required: true),
                 ),
               ],
@@ -185,6 +199,10 @@ class _PricingScreenState extends State<PricingScreen> {
                     decimal: true,
                   ),
                   textInputAction: .done,
+                  onChanged: (value) {
+                    if (widget.draft.isEdit) widget.draft.monthlyRate = value;
+                    _markChanged();
+                  },
                   validator: (value) => _validateRate(value, required: true),
                 ),
               ],
@@ -192,13 +210,21 @@ class _PricingScreenState extends State<PricingScreen> {
               const AppFieldLabel('Status'),
               _StatusRow(
                 selected: _status,
-                onSelect: (value) => setState(() => _status = value),
+                onSelect: (value) => setState(() {
+                  _status = value;
+                  if (widget.draft.isEdit) widget.draft.status = value;
+                  _markChanged();
+                }),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  void _markChanged() {
+    if (widget.draft.isEdit) widget.draft.hasUnsavedChanges = true;
   }
 }
 

@@ -176,4 +176,9 @@ class AddVehicleRepository {
 
     return _client.post('/vehicles', body);
   }
+
+  Future<Map<String, dynamic>> updateVehicle(
+    String id,
+    Map<String, Object?> changes,
+  ) => _client.put('/vehicles/${Uri.encodeComponent(id)}', changes);
 }

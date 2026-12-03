@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_text_theme.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../add_vehicle/models/add_vehicle_draft.dart';
+import '../../../add_vehicle/presentation/screens/vehicle_info_screen.dart';
 import '../../../home/presentation/widgets/vehicle_display.dart';
 import '../../data/vehicle_details_repository.dart';
 import '../../models/vehicle_detail.dart';
@@ -18,6 +20,8 @@ class VehicleDetailsScreen extends StatefulWidget {
     this.initialBrand,
     this.initialModel,
     this.repository,
+    this.onVehicleUpdated,
+    this.autoEdit = false,
   });
 
   final String vehicleId;
@@ -25,6 +29,8 @@ class VehicleDetailsScreen extends StatefulWidget {
   final String? initialModel;
   final FutureOr<void> Function() onSignIn;
   final VehicleDetailsRepository? repository;
+  final FutureOr<void> Function()? onVehicleUpdated;
+  final bool autoEdit;
 
   @override
   State<VehicleDetailsScreen> createState() => _VehicleDetailsScreenState();
@@ -39,6 +45,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
   bool _loading = true;
   bool _needsSignIn = false;
   int _activePhoto = 0;
+  bool _autoEditStarted = false;
 
   @override
   void initState() {
@@ -74,6 +81,12 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
         _vehicle = result;
         _activePhoto = 0;
       });
+      if (widget.autoEdit && !_autoEditStarted) {
+        _autoEditStarted = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _openEdit(result);
+        });
+      }
     } on Exception catch (error) {
       if (!mounted || requestId != _requestId) return;
       setState(() {
@@ -90,6 +103,19 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
   Future<void> _signIn() async {
     await widget.onSignIn();
     if (mounted && apiClient.hasSession) await _load();
+  }
+
+  Future<void> _openEdit(VehicleDetail vehicle) async {
+    final saved = await Navigator.of(context).push<bool>(
+      CupertinoPageRoute<bool>(
+        settings: const RouteSettings(name: editVehicleFlowRouteName),
+        builder: (_) =>
+            VehicleInfoScreen(draft: AddVehicleDraft.forEdit(vehicle)),
+      ),
+    );
+    if (!mounted || saved != true) return;
+    await _load();
+    await widget.onVehicleUpdated?.call();
   }
 
   String get _vehicleTitle {
@@ -235,9 +261,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
             SizedBox(
               height: 34,
               child: FilledButton.icon(
-                onPressed: () {
-                  // TODO: Connect the Edit button when the edit flow is implemented.
-                },
+                onPressed: () => _openEdit(vehicle),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.secondary50,
                   foregroundColor: AppColors.textPrimary,

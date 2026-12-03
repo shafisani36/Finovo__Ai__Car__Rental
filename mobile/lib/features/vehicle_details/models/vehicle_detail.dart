@@ -118,11 +118,13 @@ class VehicleDetailPhoto {
     required this.url,
     required this.order,
     required this.isPrimary,
+    this.caption = '',
   });
 
   final String url;
   final int order;
   final bool isPrimary;
+  final String caption;
 
   factory VehicleDetailPhoto.fromJson(
     Map<String, dynamic> json, {
@@ -133,6 +135,7 @@ class VehicleDetailPhoto {
       url: rawUrl == null ? '' : resolveImageUrl?.call(rawUrl) ?? rawUrl,
       order: _intValue(json['order']) ?? 0,
       isPrimary: json['isPrimary'] == true,
+      caption: _optionalString(json['caption']) ?? '',
     );
   }
 }

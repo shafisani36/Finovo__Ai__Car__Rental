@@ -52,6 +52,24 @@ class _CarsListSectionState extends State<CarsListSection> {
     );
   }
 
+  Future<void> _openVehicleDetails(
+    VehicleListItem vehicle, {
+    bool autoEdit = false,
+  }) async {
+    await Navigator.of(context).push<void>(
+      CupertinoPageRoute<void>(
+        builder: (_) => VehicleDetailsScreen(
+          vehicleId: vehicle.id,
+          initialBrand: vehicle.brand,
+          initialModel: vehicle.model,
+          onSignIn: widget.onSignIn,
+          onVehicleUpdated: widget.controller.load,
+          autoEdit: autoEdit,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -415,16 +433,7 @@ class _CarsListSectionState extends State<CarsListSection> {
         height: 40,
         child: IconButton(
           tooltip: 'View car',
-          onPressed: () => Navigator.of(context).push(
-            CupertinoPageRoute<void>(
-              builder: (_) => VehicleDetailsScreen(
-                vehicleId: vehicle.id,
-                initialBrand: vehicle.brand,
-                initialModel: vehicle.model,
-                onSignIn: widget.onSignIn,
-              ),
-            ),
-          ),
+          onPressed: () => _openVehicleDetails(vehicle),
           padding: EdgeInsets.zero,
           icon: const Icon(
             Icons.visibility_outlined,
@@ -433,9 +442,19 @@ class _CarsListSectionState extends State<CarsListSection> {
           ),
         ),
       ),
-      const SizedBox(
-        width: 23,
-        child: Icon(Icons.edit_outlined, size: 14, color: Color(0xff6b6280)),
+      SizedBox(
+        width: 40,
+        height: 40,
+        child: IconButton(
+          tooltip: 'Edit car',
+          onPressed: () => _openVehicleDetails(vehicle, autoEdit: true),
+          padding: EdgeInsets.zero,
+          icon: const Icon(
+            Icons.edit_outlined,
+            size: 14,
+            color: Color(0xff6b6280),
+          ),
+        ),
       ),
       const SizedBox(
         width: 23,

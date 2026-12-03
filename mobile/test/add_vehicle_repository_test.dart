@@ -254,15 +254,50 @@ void main() {
       expect(transport.requests, isEmpty);
     },
   );
+
+  test(
+    'updates a vehicle with PUT and preserves explicit null rate values',
+    () async {
+      final transport = _QueueClient([
+        http.Response(
+          jsonEncode({
+            'success': true,
+            'vehicle': {'id': 'car/1'},
+          }),
+          200,
+        ),
+      ]);
+      final repository = AddVehicleRepository(
+        client: ApiClient(
+          client: transport,
+          baseUri: Uri.parse('https://api.example.test/api/v1'),
+        )..setAccessToken('staff-access-token'),
+      );
+
+      await repository.updateVehicle('car/1', {
+        'weeklyRate': null,
+        'monthlyRate': null,
+      });
+
+      expect(transport.requests.single.method, 'PUT');
+      expect(transport.requests.single.url.path, '/api/v1/vehicles/car%2F1');
+      expect(jsonDecode(transport.requests.single.body), {
+        'weeklyRate': null,
+        'monthlyRate': null,
+      });
+    },
+  );
 }
 
 class _RecordedRequest {
   const _RecordedRequest({
+    required this.method,
     required this.url,
     required this.headers,
     required this.body,
   });
 
+  final String method;
   final Uri url;
   final Map<String, String> headers;
   final String body;
@@ -279,6 +314,7 @@ class _QueueClient extends http.BaseClient {
     final body = await request.finalize().bytesToString();
     requests.add(
       _RecordedRequest(
+        method: request.method,
         url: request.url,
         headers: Map<String, String>.from(request.headers),
         body: body,

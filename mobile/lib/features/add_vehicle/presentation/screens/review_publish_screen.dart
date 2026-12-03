@@ -4,6 +4,7 @@ import 'package:rental_car/app/theme/app_text_theme.dart';
 import 'package:rental_car/core/network/api_client.dart';
 import 'package:rental_car/features/add_vehicle/data/add_vehicle_repository.dart';
 import 'package:rental_car/features/add_vehicle/models/add_vehicle_draft.dart';
+import 'package:rental_car/features/add_vehicle/models/edit_vehicle_payload.dart';
 import 'package:rental_car/features/add_vehicle/presentation/widgets/form_card.dart';
 
 import '../widgets/add_vehicle_scaffold.dart';
@@ -24,7 +25,11 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
   Future<void> _publish() async {
     if (_isSubmitting) return;
     if (!apiClient.hasSession) {
-      _showMessage('Your staff session has ended. Sign in again to publish.');
+      _showMessage(
+        widget.draft.isEdit
+            ? 'Your staff session has ended. Sign in again to save changes.'
+            : 'Your staff session has ended. Sign in again to publish.',
+      );
       return;
     }
 
@@ -41,47 +46,43 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
       if (brand == null || brand.isEmpty) {
         throw const ApiException('Select a vehicle brand before publishing.');
       }
-      final uploadedPhotos = draft.uploadedPhotos ??= await _repository
-          .uploadPhotos(draft.photos);
-
-      final response = await _repository.createVehicle(
-        brand: brand,
-        model: draft.model,
-        year: draft.year,
-        registrationNumber: draft.registrationNumber,
-        categoryId: category.id,
-        transmission: draft.transmission,
-        fuelType: draft.fuelType,
-        seats: draft.seats,
-        doors: draft.doors,
-        mileage: int.parse(draft.mileage),
-        color: draft.color,
-        dailyRate: double.parse(draft.dailyRate),
-        weeklyRate: double.parse(draft.weeklyRate),
-        monthlyRate: double.parse(draft.monthlyRate),
-        pricingMethod: draft.availableFor == 'Monthly' ? 'monthly' : 'daily',
-        status: draft.status,
-        isPublicCatalog: draft.isPublicCatalog,
-        notes: draft.notes,
-        photos: uploadedPhotos,
-      );
+      final response = draft.isEdit
+          ? await _repository.updateVehicle(
+              draft.vehicleId ??
+                  (throw const ApiException('The vehicle id is missing.')),
+              buildEditVehiclePayload(draft),
+            )
+          : await _createVehicle(draft, brand, category.id);
       if (response['success'] != true || response['vehicle'] is! Map) {
         throw const ApiException(
-          'The server did not confirm vehicle creation.',
+          'The server did not confirm the vehicle save.',
         );
       }
 
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       final navigator = Navigator.of(context);
-      navigator.popUntil(
-        (route) => route.settings.name == addVehicleFlowRouteName,
-      );
-      navigator.pop(true);
+      final flowRoute = draft.isEdit
+          ? editVehicleFlowRouteName
+          : addVehicleFlowRouteName;
+      if (draft.isEdit) {
+        draft.discardConfirmed = true;
+        navigator.popUntil((route) => route.settings.name == flowRoute);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          navigator.pop(true);
+        });
+      } else {
+        navigator.popUntil((route) => route.settings.name == flowRoute);
+        navigator.pop(true);
+      }
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Vehicle published successfully.'),
-          backgroundColor: Color(0xff198754),
+        SnackBar(
+          content: Text(
+            draft.isEdit
+                ? 'Vehicle changes saved successfully.'
+                : 'Vehicle published successfully.',
+          ),
+          backgroundColor: const Color(0xff198754),
         ),
       );
     } on ApiException catch (error) {
@@ -91,6 +92,87 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Future<Map<String, dynamic>> _createVehicle(
+    AddVehicleDraft draft,
+    String brand,
+    String categoryId,
+  ) async {
+    final uploadedPhotos = draft.uploadedPhotos ??= await _repository
+        .uploadPhotos(draft.photos);
+    final weeklyRate = draft.weeklyRate.trim().isEmpty
+        ? null
+        : double.parse(draft.weeklyRate.trim());
+    final monthlyRate = draft.monthlyRate.trim().isEmpty
+        ? null
+        : double.parse(draft.monthlyRate.trim());
+    return _repository.createVehicle(
+      brand: brand.trim(),
+      model: draft.model.trim(),
+      year: draft.year,
+      registrationNumber: draft.registrationNumber.trim(),
+      categoryId: categoryId,
+      transmission: draft.transmission,
+      fuelType: draft.fuelType,
+      seats: draft.seats,
+      doors: draft.doors,
+      mileage: int.parse(draft.mileage.trim()),
+      color: draft.color.trim().isEmpty ? null : draft.color.trim(),
+      dailyRate: double.parse(draft.dailyRate.trim()),
+      weeklyRate: weeklyRate,
+      monthlyRate: monthlyRate,
+      pricingMethod: draft.availableFor == 'Monthly' ? 'monthly' : 'daily',
+      status: draft.status,
+      isPublicCatalog: draft.isPublicCatalog,
+      notes: draft.notes.trim().isEmpty ? null : draft.notes.trim(),
+      photos: uploadedPhotos,
+    );
+  }
+
+  Future<void> _cancel() async {
+    final draft = widget.draft;
+    if (!draft.isEdit) {
+      Navigator.popUntil(context, (route) => route.isFirst);
+      return;
+    }
+    if (!draft.hasUnsavedChanges) {
+      draft.discardConfirmed = true;
+      final navigator = Navigator.of(context);
+      navigator.popUntil(
+        (route) => route.settings.name == editVehicleFlowRouteName,
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        navigator.pop();
+      });
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Discard changes?'),
+        content: const Text('Your unsaved vehicle changes will be lost.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep editing'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || discard != true) return;
+    draft.discardConfirmed = true;
+    final navigator = Navigator.of(context);
+    navigator.popUntil(
+      (route) => route.settings.name == editVehicleFlowRouteName,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      navigator.pop();
+    });
   }
 
   void _showMessage(String message) {
@@ -105,17 +187,19 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
   Widget build(BuildContext context) {
     final draft = widget.draft;
     final photoBytes = draft.primaryPhotoBytes;
+    final photoUrl = draft.primaryPhotoUrl;
     return PopScope(
       canPop: !_isSubmitting,
       child: AddVehicleScaffold(
-        title: 'Review & Publish',
+        title: draft.isEdit ? 'Review & Save' : 'Review & Publish',
         step: 5,
-        primaryLabel: _isSubmitting ? 'Publishing...' : 'Save & Publish Car',
+        primaryLabel: _isSubmitting
+            ? (draft.isEdit ? 'Saving...' : 'Publishing...')
+            : (draft.isEdit ? 'Save Changes' : 'Save & Publish Car'),
         onPrimary: _publish,
         isSubmitting: _isSubmitting,
         secondaryLabel: 'Cancel',
-        onSecondary: () =>
-            Navigator.popUntil(context, (route) => route.isFirst),
+        onSecondary: _cancel,
         child: Column(
           children: [
             FormCard(
@@ -132,8 +216,23 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: photoBytes == null
-                            ? Container(
+                        child: photoBytes != null
+                            ? Image.memory(
+                                photoBytes,
+                                width: 74,
+                                height: 70,
+                                fit: BoxFit.cover,
+                              )
+                            : photoUrl != null
+                            ? Image.network(
+                                photoUrl,
+                                width: 74,
+                                height: 70,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    const Icon(Icons.broken_image_outlined),
+                              )
+                            : Container(
                                 width: 74,
                                 height: 70,
                                 color: AppColors.primary10,
@@ -142,12 +241,6 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
                                   size: 38,
                                   color: AppColors.gray,
                                 ),
-                              )
-                            : Image.memory(
-                                photoBytes,
-                                width: 74,
-                                height: 70,
-                                fit: BoxFit.cover,
                               ),
                       ),
                       const SizedBox(width: 12),
@@ -192,7 +285,8 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
                   _summaryRow(
                     'Specs',
                     '${_transmissionLabel(draft.transmission)} · '
-                        '${_fuelLabel(draft.fuelType)} · ${draft.seats} seats',
+                        '${_fuelLabel(draft.fuelType)} · ${draft.seats} seats · '
+                        '${draft.doors} doors',
                   ),
                   _summaryRow(
                     'Pricing',
@@ -202,9 +296,22 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
                   ),
                   _summaryRow('Registration', draft.registrationNumber),
                   _summaryRow('Category', draft.category?.name ?? '—'),
+                  _summaryRow('Color', draft.color.isEmpty ? '—' : draft.color),
                   _summaryRow('Mileage', draft.mileage),
-                  _summaryRow('Photos', '${draft.photos.length}'),
+                  _summaryRow('Photos', '${draft.totalPhotoCount}'),
+                  _summaryRow(
+                    'Notes',
+                    draft.notes.trim().isEmpty ? '—' : draft.notes.trim(),
+                  ),
                   _summaryRow('Status', _statusLabel(draft.status)),
+                  _summaryRow(
+                    'Available For',
+                    draft.availableFor.replaceAll(',', ' · '),
+                  ),
+                  _summaryRow(
+                    'Public Catalog',
+                    draft.isPublicCatalog ? 'Shown' : 'Hidden',
+                  ),
                 ],
               ),
             ),
