@@ -17,17 +17,19 @@ import 'package:rental_car/features/home/presentation/widgets/home_header_sectio
 import 'package:rental_car/features/home/presentation/widgets/vehicle_stats_section.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.repository});
+  const HomeScreen({super.key, this.repository, this.client});
 
   final HomeFleetRepository? repository;
+  final ApiClient? client;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  late final ApiClient _apiClient = widget.client ?? apiClient;
   late final HomeFleetController _controller = HomeFleetController(
-    repository: widget.repository ?? ApiHomeFleetRepository(),
+    repository: widget.repository ?? ApiHomeFleetRepository(client: _apiClient),
   );
   bool _loginRouteOpen = false;
 
@@ -35,7 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _controller.addListener(_handleControllerChange);
-    if (apiClient.hasSession) unawaited(_controller.load());
+    if (_apiClient.hasSession) unawaited(_controller.load());
   }
 
   @override
@@ -56,7 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openAddCar() async {
-    final Widget page = apiClient.hasSession
+    final Widget page = _apiClient.hasSession
         ? VehicleInfoScreen(draft: AddVehicleDraft())
         : const StaffLoginScreen();
     final result = await Navigator.push<bool>(
@@ -67,7 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (!mounted) return;
-    if (result == true && apiClient.hasSession) {
+    if (result == true && _apiClient.hasSession) {
       await _controller.load();
     }
   }
@@ -82,7 +84,7 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (_) => const StaffLoginScreen(continueToAddVehicle: false),
         ),
       );
-      if (mounted && result == true && apiClient.hasSession) {
+      if (mounted && result == true && _apiClient.hasSession) {
         await _controller.load();
       }
     } finally {
@@ -91,18 +93,39 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _refresh() async {
-    if (apiClient.hasSession) {
+    if (_apiClient.hasSession) {
       await _controller.load();
     } else {
       await _openSignIn();
     }
   }
 
+  void _navigateToSignInAfterSignOut() {
+    final navigator = Navigator.of(context);
+    navigator.pushAndRemoveUntil<void>(
+      CupertinoPageRoute<void>(
+        builder: (_) => StaffLoginScreen(
+          continueToAddVehicle: false,
+          onSignedIn: () {
+            navigator.pushAndRemoveUntil<void>(
+              CupertinoPageRoute<void>(builder: (_) => const HomeScreen()),
+              (_) => false,
+            );
+          },
+        ),
+      ),
+      (_) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: CustomTopNavigation(title: 'Finovo', showBackButton: false),
-      drawer: const HomeDrawer(),
+      drawer: HomeDrawer(
+        client: _apiClient,
+        onSignedOut: _navigateToSignInAfterSignOut,
+      ),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _refresh,
@@ -112,7 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, _) {
-                final signedIn = apiClient.hasSession;
+                final signedIn = _apiClient.hasSession;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

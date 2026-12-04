@@ -16,9 +16,32 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+abstract interface class SessionStorage {
+  Future<String?> read(String key);
+  Future<void> write(String key, String value);
+  Future<void> delete(String key);
+}
+
+class _FlutterSecureSessionStorage implements SessionStorage {
+  const _FlutterSecureSessionStorage();
+
+  static const _storage = FlutterSecureStorage();
+
+  @override
+  Future<String?> read(String key) => _storage.read(key: key);
+
+  @override
+  Future<void> write(String key, String value) =>
+      _storage.write(key: key, value: value);
+
+  @override
+  Future<void> delete(String key) => _storage.delete(key: key);
+}
+
 class ApiClient {
-  ApiClient({http.Client? client, Uri? baseUri})
+  ApiClient({http.Client? client, Uri? baseUri, SessionStorage? sessionStorage})
     : _httpClient = client ?? http.Client(),
+      _sessionStorage = sessionStorage ?? const _FlutterSecureSessionStorage(),
       _baseUri =
           baseUri ??
           Uri.parse(
@@ -36,23 +59,23 @@ class ApiClient {
   }
 
   final http.Client _httpClient;
+  final SessionStorage _sessionStorage;
   final Uri _baseUri;
   final Map<String, String> _cookies = {};
   String? _accessToken;
   Future<void>? _refreshFuture;
-  static const _storage = FlutterSecureStorage();
   static const _cookiesKey = 'finovo_session_cookies';
 
   Future<void> persistSession() async {
     try {
-      await _storage.write(key: _cookiesKey, value: jsonEncode(_cookies));
+      await _sessionStorage.write(_cookiesKey, jsonEncode(_cookies));
     } catch (_) {
       // Storage is a convenience; a failed write must not break the request.
     }
   }
 
   Future<bool> restoreSession() async {
-    final saved = await _storage.read(key: _cookiesKey);
+    final saved = await _sessionStorage.read(_cookiesKey);
     if (saved == null || saved.isEmpty) return false;
     try {
       final decoded = jsonDecode(saved);
@@ -242,7 +265,7 @@ class ApiClient {
       await persistSession();
     } on ApiException catch (error) {
       if (error.statusCode == 401 || error.statusCode == 403) {
-        clearSession();
+        await clearSession();
         throw const ApiException(
           'Your staff session has expired. Please sign in again.',
           statusCode: 401,
@@ -263,14 +286,14 @@ class ApiClient {
         );
       }
     } finally {
-      clearSession();
+      await clearSession();
     }
   }
 
-  void clearSession() {
+  Future<void> clearSession() async {
     _accessToken = null;
     _cookies.clear();
-    unawaited(_storage.delete(key: _cookiesKey));
+    await _sessionStorage.delete(_cookiesKey);
   }
 }
 

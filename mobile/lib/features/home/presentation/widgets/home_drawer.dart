@@ -1,11 +1,20 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:rental_car/core/network/api_client.dart';
+import 'package:rental_car/core/network/api_client.dart' as network;
+import 'package:rental_car/core/widgets/custom_confirmation_dialog.dart';
+import 'package:rental_car/features/auth/data/auth_repository.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_text_theme.dart';
 
 class HomeDrawer extends StatefulWidget {
-  const HomeDrawer({super.key});
+  const HomeDrawer({
+    super.key,
+    required this.client,
+    required this.onSignedOut,
+  });
+
+  final network.ApiClient client;
+  final VoidCallback onSignedOut;
 
   @override
   State<HomeDrawer> createState() => _HomeDrawerState();
@@ -13,6 +22,39 @@ class HomeDrawer extends StatefulWidget {
 
 class _HomeDrawerState extends State<HomeDrawer> {
   bool _isLightMode = true;
+  bool _isSigningOut = false;
+
+  Future<void> _confirmSignOut() async {
+    if (_isSigningOut) return;
+    _isSigningOut = true;
+
+    final navigator = Navigator.of(context);
+    Navigator.pop(context);
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (!navigator.mounted) return;
+
+    final confirmed = await showCustomConfirmationDialog(
+      navigator.context,
+      title: 'Sign out?',
+      message: 'You will need to sign in again to manage your fleet.',
+      confirmLabel: 'Sign out',
+      icon: Icons.logout,
+    );
+    if (!confirmed) {
+      _isSigningOut = false;
+      return;
+    }
+
+    try {
+      await AuthRepository(client: widget.client).signOut();
+    } catch (error, stackTrace) {
+      debugPrint('Remote sign-out failed; local session was cleared: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+
+    if (!navigator.mounted) return;
+    widget.onSignedOut();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,22 +87,7 @@ class _HomeDrawerState extends State<HomeDrawer> {
               _DrawerItem(
                 icon: Icons.logout,
                 label: 'Log out',
-                onTap: () async {
-                  Navigator.pop(context);
-                  if (!apiClient.hasSession) return;
-                  try {
-                    await apiClient.logout();
-                  } on ApiException catch (error) {
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(error.message),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                    }
-                  }
-                },
+                onTap: _confirmSignOut,
               ),
               const SizedBox(height: 18),
             ],

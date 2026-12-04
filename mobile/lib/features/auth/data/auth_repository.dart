@@ -7,6 +7,8 @@ class AuthRepository {
 
   final ApiClient _client;
 
+  Future<void> signOut() => _client.logout();
+
   Future<void> signIn({required String email, required String password}) async {
     final payload = await _client.post('/auth/login', {
       'email': email.trim(),

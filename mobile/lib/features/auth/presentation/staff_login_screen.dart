@@ -9,9 +9,14 @@ import 'package:rental_car/features/add_vehicle/presentation/screens/vehicle_inf
 import 'package:rental_car/features/auth/data/auth_repository.dart';
 
 class StaffLoginScreen extends StatefulWidget {
-  const StaffLoginScreen({super.key, this.continueToAddVehicle = true});
+  const StaffLoginScreen({
+    super.key,
+    this.continueToAddVehicle = true,
+    this.onSignedIn,
+  });
 
   final bool continueToAddVehicle;
+  final VoidCallback? onSignedIn;
 
   @override
   State<StaffLoginScreen> createState() => _StaffLoginScreenState();
@@ -41,7 +46,12 @@ class _StaffLoginScreenState extends State<StaffLoginScreen> {
       );
       if (!mounted) return;
       if (!widget.continueToAddVehicle) {
-        Navigator.of(context).pop(true);
+        final onSignedIn = widget.onSignedIn;
+        if (onSignedIn != null) {
+          onSignedIn();
+        } else {
+          Navigator.of(context).pop(true);
+        }
         return;
       }
       Navigator.of(context).push(
