@@ -7,6 +7,7 @@ import 'package:rental_car/core/network/api_client.dart';
 import 'package:rental_car/features/vehicle_details/data/vehicle_details_repository.dart';
 import 'package:rental_car/features/vehicle_details/models/vehicle_detail.dart';
 import 'package:rental_car/features/vehicle_details/presentation/screens/vehicle_details_screen.dart';
+import 'package:rental_car/core/widgets/custom_confirmation_dialog.dart';
 
 void main() {
   testWidgets('hides deletion for roles that cannot delete vehicles', (
@@ -25,14 +26,43 @@ void main() {
 
     await tester.tap(find.byKey(const Key('delete-vehicle')));
     await tester.pumpAndSettle();
+    expect(find.text('Delete this car?'), findsOneWidget);
     expect(
-      find.textContaining('Delete Toyota Camry (registration ABC-1234)?'),
+      find.textContaining('Delete Toyota Camry? Cars without linked history'),
       findsOneWidget,
     );
+    expect(_dialogButton('Delete'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
     expect(repository.deleteCalls, 0);
+  });
+
+  testWidgets('delete confirmation explains the conditional archive', (
+    tester,
+  ) async {
+    apiClient.setAccessToken(_tokenWithRoles(['ADMIN']));
+    final repository = _DeleteRepository();
+    await _pumpDetails(tester, repository);
+
+    await tester.tap(find.byKey(const Key('delete-vehicle')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Delete this car?'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'Cars without linked history are permanently deleted.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        'Cars with booking, rental, maintenance, or damage history are marked ARCHIVED instead.',
+      ),
+      findsOneWidget,
+    );
+    expect(_dialogButton('Delete'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
   });
 
   testWidgets('confirming deletion calls the repository exactly once', (
@@ -48,7 +78,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('delete-vehicle')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete car'));
+    await tester.tap(_dialogButton('Delete'));
     await tester.pumpAndSettle();
 
     expect(repository.deleteCalls, 1);
@@ -67,10 +97,19 @@ void main() {
     await tester.tap(deleteButton);
     await tester.tap(deleteButton, warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(find.text('Delete or archive car?'), findsOneWidget);
+    expect(find.text('Delete this car?'), findsOneWidget);
 
-    await tester.tap(find.text('Delete car'));
+    await tester.tap(_dialogButton('Delete'));
     await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton).first).onPressed,
+      isNull,
+    );
+    expect(
+      tester.widget<OutlinedButton>(find.byType(OutlinedButton).first).onPressed,
+      isNull,
+    );
     await tester.tap(deleteButton, warnIfMissed: false);
     await tester.pump();
     expect(repository.deleteCalls, 1);
@@ -108,6 +147,11 @@ String _tokenWithRoles(List<String> roles) {
       .replaceAll('=', '');
   return 'e30.$payload.signature';
 }
+
+Finder _dialogButton(String label) => find.descendant(
+  of: find.byType(CustomConfirmationDialog),
+  matching: find.text(label),
+);
 
 class _DeleteRepository implements VehicleDetailsRepository {
   int deleteCalls = 0;

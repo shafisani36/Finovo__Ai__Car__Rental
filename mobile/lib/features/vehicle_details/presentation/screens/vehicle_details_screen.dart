@@ -149,6 +149,12 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
       onChanged: () {
         if (mounted) setState(() {});
       },
+      confirmationTitle: 'Delete this car?',
+      confirmationMessage:
+          'Delete ${vehicle.brand} ${vehicle.model}? Cars without linked '
+          'history are permanently deleted. Cars with booking, rental, '
+          'maintenance, or damage history are marked ARCHIVED instead.',
+      confirmationLabel: 'Delete',
     );
     if (!mounted) return;
   }
@@ -159,88 +165,76 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
     return '$brand $model'.trim();
   }
 
+  bool get _isNarrow => MediaQuery.sizeOf(context).width < 600;
+
+  String _displayValue(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? '—' : trimmed;
+  }
+
   @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Scaffold(
-          backgroundColor: const Color(0xfff5f5fc),
-          appBar: AppBar(
-            backgroundColor: AppColors.primary,
-            foregroundColor: AppColors.white,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            leading: IconButton(
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onPressed: _deletionFlow.isActive
-                  ? null
-                  : () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.arrow_back),
-            ),
-            titleSpacing: 0,
-            title: Row(
-              children: [
-                Image.asset('assets/images/logo.png', height: 34),
-                const SizedBox(width: 8),
-                Text(
-                  'Finovo',
-                  style: AppTextStyles.heading6.copyWith(
-                    color: AppColors.white,
-                  ),
-                ),
-              ],
-            ),
-            actions: const [
-              Icon(Icons.notifications_none, size: 20),
-              SizedBox(width: 13),
-              Padding(
-                padding: EdgeInsets.only(right: 14),
-                child: CircleAvatar(
-                  radius: 13,
-                  backgroundColor: Color(0xff1e3a5f),
-                  child: Text('NR', style: TextStyle(fontSize: 8)),
-                ),
-              ),
-            ],
-          ),
-          body: RefreshIndicator(
-            onRefresh: _load,
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(15, 12, 15, 24),
-              child: _error != null
-                  ? _errorView()
-                  : _loading && _vehicle == null
-                  ? _loadingView()
-                  : _vehicle == null
-                  ? _loadingView()
-                  : _details(_vehicle!),
-            ),
-          ),
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xfff5f5fc),
+    appBar: AppBar(
+      backgroundColor: AppColors.primary,
+      foregroundColor: AppColors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      leading: Semantics(
+        button: true,
+        label: 'Back to Cars',
+        child: IconButton(
+          tooltip: 'Back to Cars',
+          onPressed: _deletionFlow.isActive
+              ? null
+              : () => Navigator.of(context).maybePop(),
+          icon: const Icon(Icons.arrow_back),
         ),
-        if (_deletionFlow.isDeleting) ...[
-          const ModalBarrier(dismissible: false, color: Color(0x66000000)),
-          Center(
-            child: Material(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(12),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(strokeWidth: 2),
-                    SizedBox(height: 12),
-                    Text('Deleting or archiving vehicle...'),
-                  ],
-                ),
-              ),
-            ),
+      ),
+      titleSpacing: 0,
+      title: Row(
+        children: [
+          Image.asset('assets/images/logo.png', height: 34),
+          const SizedBox(width: 8),
+          Text(
+            'Finovo',
+            style: AppTextStyles.heading6.copyWith(color: AppColors.white),
           ),
         ],
+      ),
+      actions: const [
+        Icon(Icons.notifications_none, size: 20),
+        SizedBox(width: 13),
+        Padding(
+          padding: EdgeInsets.only(right: 14),
+          child: CircleAvatar(
+            radius: 13,
+            backgroundColor: Color(0xff1e3a5f),
+            child: Text('NR', style: TextStyle(fontSize: 8)),
+          ),
+        ),
       ],
-    );
-  }
+    ),
+    body: RefreshIndicator(
+      onRefresh: _load,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          _isNarrow ? 0 : 12,
+          16,
+          24 + MediaQuery.paddingOf(context).bottom,
+        ),
+        child: _error != null
+            ? _errorView()
+            : _loading && _vehicle == null
+            ? _loadingView()
+            : _vehicle == null
+            ? _loadingView()
+            : _details(_vehicle!),
+      ),
+    ),
+  );
 
   Widget _loadingView() => SizedBox(
     height: MediaQuery.sizeOf(context).height * .65,
@@ -286,9 +280,16 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
               ),
               const SizedBox(height: 10),
               if (isMissing)
-                OutlinedButton(
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  child: const Text('Back to Cars'),
+                Semantics(
+                  button: true,
+                  label: 'Back to Cars',
+                  child: Tooltip(
+                    message: 'Back to Cars',
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      child: const Text('Back to Cars'),
+                    ),
+                  ),
                 )
               else
                 TextButton(
@@ -303,16 +304,66 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
   }
 
   Widget _details(VehicleDetail vehicle) {
+    final narrow = _isNarrow;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _breadcrumb(vehicle),
-        const SizedBox(height: 8),
+        _breadcrumb(vehicle, narrow: narrow),
+        if (!narrow) const SizedBox(height: 8),
+        _vehicleHeader(vehicle, narrow: narrow),
+        SizedBox(height: narrow ? 12 : 16),
+        _PhotoCarousel(
+          photos: vehicle.photos,
+          activePage: _activePhoto,
+          narrow: narrow,
+          onPageChanged: (page) => setState(() => _activePhoto = page),
+        ),
+        SizedBox(height: narrow ? 12 : 16),
+        _infoCards(vehicle, narrow: narrow),
+        SizedBox(height: narrow ? 12 : 16),
+        _specifications(vehicle, narrow: narrow),
+        SizedBox(height: narrow ? 12 : 16),
+        _notes(vehicle, narrow: narrow),
+      ],
+    );
+  }
+
+  Widget _vehicleHeader(VehicleDetail vehicle, {required bool narrow}) {
+    final title = _vehicleTitle.isEmpty ? '—' : _vehicleTitle;
+    if (narrow) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.heading3.copyWith(fontSize: 22, height: 1),
+          ),
+          const SizedBox(height: 8),
+          VehicleStatusChip(status: vehicle.status ?? 'UNKNOWN'),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(child: _editButton(vehicle, height: 44, expanded: true)),
+              if (apiClient.canDeleteVehicles) ...[
+                const SizedBox(width: 8),
+                _deleteButton(height: 44),
+              ],
+            ],
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Row(
           children: [
             Expanded(
               child: Text(
-                _vehicleTitle,
+                title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyles.heading5.copyWith(fontSize: 17),
@@ -321,41 +372,10 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
             const SizedBox(width: 6),
             VehicleStatusChip(status: vehicle.status ?? 'UNKNOWN'),
             const SizedBox(width: 6),
-            SizedBox(
-              height: 34,
-              child: FilledButton.icon(
-                onPressed: _deletionFlow.isActive
-                    ? null
-                    : () => _openEdit(vehicle),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.secondary50,
-                  foregroundColor: AppColors.textPrimary,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: Size.zero,
-                ),
-                icon: const Icon(Icons.edit_outlined, size: 14),
-                label: const Text('Edit', style: TextStyle(fontSize: 11)),
-              ),
-            ),
+            _editButton(vehicle, height: 44),
             if (apiClient.canDeleteVehicles) ...[
               const SizedBox(width: 5),
-              SizedBox(
-                key: const Key('delete-vehicle'),
-                height: 34,
-                child: OutlinedButton.icon(
-                  onPressed: _deletionFlow.isActive ? null : _deleteVehicle,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Theme.of(context).colorScheme.error,
-                    side: BorderSide(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: Size.zero,
-                  ),
-                  icon: const Icon(Icons.delete_outline, size: 14),
-                  label: const Text('Delete', style: TextStyle(fontSize: 11)),
-                ),
-              ),
+              _deleteButton(height: 44),
             ],
           ],
         ),
@@ -367,93 +387,269 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
             color: AppColors.textSecondary,
           ),
         ),
-        const SizedBox(height: 12),
-        _PhotoCarousel(
-          photos: vehicle.photos,
-          activePage: _activePhoto,
-          onPageChanged: (page) => setState(() => _activePhoto = page),
-        ),
-        const SizedBox(height: 10),
-        _infoCards(vehicle),
-        const SizedBox(height: 12),
-        _specifications(vehicle),
-        const SizedBox(height: 10),
-        _notes(vehicle),
       ],
     );
   }
 
-  Widget _breadcrumb(VehicleDetail vehicle) {
-    final name = '${vehicle.brand} ${vehicle.model}'.trim();
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 5,
-      children: [
-        InkWell(
-          onTap: () => Navigator.of(context).maybePop(),
-          borderRadius: BorderRadius.circular(4),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Text(
-              'Cars',
-              style: AppTextStyles.subtitle3.copyWith(
-                fontSize: 9,
+  Widget _editButton(
+    VehicleDetail vehicle, {
+    required double height,
+    bool expanded = false,
+  }) {
+    final label = 'Edit ${_vehicleTitle.isEmpty ? 'car' : _vehicleTitle}';
+    return Semantics(
+      button: true,
+      label: label,
+      child: Tooltip(
+        message: label,
+        child: SizedBox(
+          height: height,
+          child: FilledButton.icon(
+            onPressed: _deletionFlow.isActive ? null : () => _openEdit(vehicle),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.secondary50,
+              foregroundColor: AppColors.textPrimary,
+              padding: EdgeInsets.symmetric(horizontal: expanded ? 12 : 10),
+              minimumSize: Size(44, height),
+            ),
+            icon: const Icon(Icons.edit_outlined, size: 17),
+            label: const Text('Edit'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _deleteButton({required double height}) {
+    final title = _vehicleTitle.isEmpty ? 'car' : _vehicleTitle;
+    final label = 'Delete $title';
+    final errorColor = Theme.of(context).colorScheme.error;
+    return Semantics(
+      button: true,
+      label: label,
+      child: Tooltip(
+        message: label,
+        child: SizedBox(
+          key: const Key('delete-vehicle'),
+          height: height,
+          child: OutlinedButton.icon(
+            onPressed: _deletionFlow.isActive ? null : _deleteVehicle,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: errorColor,
+              side: BorderSide(color: errorColor),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              minimumSize: Size(44, height),
+            ),
+            icon: _deletionFlow.isDeleting
+                ? SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: errorColor,
+                    ),
+                  )
+                : const Icon(Icons.delete_outline, size: 17),
+            label: const Text('Delete'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _breadcrumb(VehicleDetail vehicle, {required bool narrow}) {
+    final name = _displayValue('${vehicle.brand} ${vehicle.model}');
+    if (narrow) {
+      return SizedBox(
+        height: 44,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Tooltip(
+              message: 'Back to Cars',
+              child: Semantics(
+                button: true,
+                label: 'Back to Cars',
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: InkWell(
+                    onTap: _deletionFlow.isActive
+                        ? null
+                        : () => Navigator.of(context).maybePop(),
+                    borderRadius: BorderRadius.circular(4),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Cars',
+                          style: AppTextStyles.subtitle3.copyWith(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Icon(
+                Icons.chevron_right,
+                size: 16,
                 color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.subtitle3.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        Tooltip(
+          message: 'Back to Cars',
+          child: Semantics(
+            button: true,
+            label: 'Back to Cars',
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: InkWell(
+                onTap: _deletionFlow.isActive
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
+                borderRadius: BorderRadius.circular(4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Cars',
+                    style: AppTextStyles.subtitle3.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
         ),
         const Icon(
           Icons.chevron_right,
-          size: 13,
+          size: 16,
           color: AppColors.textSecondary,
         ),
-        Text(
-          name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyles.subtitle3.copyWith(
-            fontSize: 9,
-            fontWeight: FontWeight.w600,
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.subtitle3.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _infoCards(VehicleDetail vehicle) => Row(
-    children: [
-      Expanded(
-        child: _InfoCard(
-          icon: Icons.badge_outlined,
-          label: 'REGISTRATION PLATE',
-          value: vehicle.registrationNumber ?? '—',
+  Widget _infoCards(VehicleDetail vehicle, {required bool narrow}) {
+    if (narrow) {
+      return _DetailCard(
+        key: const Key('vehicle-summary-card'),
+        padding: EdgeInsets.zero,
+        child: IntrinsicHeight(
+          child: Row(
+            children: [
+              Expanded(
+                child: _SummaryCardCell(
+                  label: 'Registration',
+                  value: _displayValue(vehicle.registrationNumber),
+                ),
+              ),
+              const VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: AppColors.divider,
+              ),
+              Expanded(
+                child: _SummaryCardCell(
+                  label: 'Category',
+                  value: _displayValue(vehicle.category?.name),
+                  subtitle: _displayValue(vehicle.brand),
+                ),
+              ),
+              const VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: AppColors.divider,
+              ),
+              Expanded(
+                child: _SummaryCardCell(
+                  label: 'Daily rate',
+                  value: vehicle.dailyRate == null
+                      ? '—'
+                      : '\$${formatVehicleRate(vehicle.dailyRate!, fixedDecimals: true)}',
+                  subtitle: 'per day',
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
-      const SizedBox(width: 6),
-      Expanded(
-        child: _InfoCard(
-          icon: Icons.directions_car_outlined,
-          label: 'CATEGORY',
-          value: vehicle.category?.name ?? '—',
-          subtitle: vehicle.brand,
-        ),
-      ),
-      const SizedBox(width: 6),
-      Expanded(
-        child: _InfoCard(
-          icon: Icons.payments_outlined,
-          label: 'DAILY RATE',
-          value: vehicle.dailyRate == null
-              ? '—'
-              : '\$${formatVehicleRate(vehicle.dailyRate!, fixedDecimals: true)}',
-          subtitle: vehicle.dailyRate == null ? null : '/day',
-        ),
-      ),
-    ],
-  );
+      );
+    }
 
-  Widget _specifications(VehicleDetail vehicle) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: _InfoCard(
+            label: 'Registration plate',
+            value: _displayValue(vehicle.registrationNumber),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _InfoCard(
+            label: 'Category',
+            value: _displayValue(vehicle.category?.name),
+            subtitle: vehicle.brand.trim().isEmpty
+                ? null
+                : 'Brand: ${vehicle.brand.trim()}',
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _InfoCard(
+            label: 'Daily rate',
+            value: vehicle.dailyRate == null
+                ? '—'
+                : '\$${formatVehicleRate(vehicle.dailyRate!, fixedDecimals: true)} /day',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _specifications(VehicleDetail vehicle, {required bool narrow}) {
     final left = <_SpecValue>[
       _SpecValue(
         Icons.calendar_month_outlined,
@@ -487,7 +683,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
         'Seats',
         _formatNullable(vehicle.seats),
       ),
-      _SpecValue(Icons.palette_outlined, 'Color', vehicle.color ?? '—'),
+      _SpecValue(Icons.palette_outlined, 'Color', _displayValue(vehicle.color)),
       _SpecValue(
         Icons.power_settings_new,
         'Catalog',
@@ -503,66 +699,74 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
             : const Color(0xff9b98a6),
       ),
     ];
-
     return _DetailCard(
+      padding: narrow ? EdgeInsets.zero : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const _CardIcon(icon: Icons.settings_outlined),
-              const SizedBox(width: 8),
-              Text('Specifications', style: AppTextStyles.heading6),
-              const Spacer(),
-              Flexible(
-                child: Text(
-                  'Key details about this vehicle',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: AppTextStyles.subtitle3.copyWith(
-                    fontSize: 8,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 280) {
-                return Column(
-                  children: [
-                    _SpecColumn(values: left),
-                    const Divider(height: 12),
-                    _SpecColumn(values: right),
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _SpecColumn(values: left)),
-                  const SizedBox(
-                    height: 150,
-                    child: VerticalDivider(
-                      width: 14,
-                      thickness: 1,
-                      color: Color(0xfff0edf2),
+          Padding(
+            padding: narrow ? const EdgeInsets.all(16) : EdgeInsets.zero,
+            child: Row(
+              children: [
+                const _CardIcon(icon: Icons.settings_outlined),
+                const SizedBox(width: 8),
+                if (narrow)
+                  Expanded(
+                    child: Text(
+                      'Specifications',
+                      style: AppTextStyles.heading5.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  )
+                else
+                  Text('Specifications', style: AppTextStyles.heading6),
+                if (!narrow) ...[
+                  const Spacer(),
+                  Flexible(
+                    child: Text(
+                      'Key details about this vehicle',
+                      maxLines: 2,
+                      softWrap: true,
+                      textAlign: TextAlign.right,
+                      style: AppTextStyles.subtitle3.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
-                  Expanded(child: _SpecColumn(values: right)),
                 ],
-              );
-            },
+              ],
+            ),
           ),
+          SizedBox(height: narrow ? 8 : 10),
+          if (narrow)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _SpecColumn(values: [...left, ...right], compact: true),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _SpecColumn(values: left)),
+                const SizedBox(
+                  height: 150,
+                  child: VerticalDivider(
+                    width: 14,
+                    thickness: 1,
+                    color: Color(0xfff0edf2),
+                  ),
+                ),
+                Expanded(child: _SpecColumn(values: right)),
+              ],
+            ),
         ],
       ),
     );
   }
 
-  Widget _notes(VehicleDetail vehicle) {
+  Widget _notes(VehicleDetail vehicle, {required bool narrow}) {
     final notes = vehicle.notes?.trim();
     return _DetailCard(
       child: Column(
@@ -572,7 +776,15 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
             children: [
               const _CardIcon(icon: Icons.description_outlined),
               const SizedBox(width: 8),
-              Text('Notes', style: AppTextStyles.heading6),
+              Text(
+                'Notes',
+                style: narrow
+                    ? AppTextStyles.heading5.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      )
+                    : AppTextStyles.heading6,
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -585,11 +797,16 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
             ),
             child: Text(
               notes == null || notes.isEmpty ? 'No notes added' : notes,
-              style: AppTextStyles.subtitle3.copyWith(
-                fontSize: 10,
-                height: 1.5,
-                color: AppColors.textSecondary,
-              ),
+              style: narrow
+                  ? AppTextStyles.body2.copyWith(
+                      fontSize: 14,
+                      height: 1.5,
+                      color: AppColors.textPrimary,
+                    )
+                  : AppTextStyles.subtitle3.copyWith(
+                      height: 1.5,
+                      color: AppColors.textPrimary,
+                    ),
             ),
           ),
         ],
@@ -604,11 +821,13 @@ class _PhotoCarousel extends StatefulWidget {
   const _PhotoCarousel({
     required this.photos,
     required this.activePage,
+    required this.narrow,
     required this.onPageChanged,
   });
 
   final List<VehicleDetailPhoto> photos;
   final int activePage;
+  final bool narrow;
   final ValueChanged<int> onPageChanged;
 
   @override
@@ -619,10 +838,16 @@ class _PhotoCarouselState extends State<_PhotoCarousel> {
   late final PageController _controller = PageController(
     initialPage: widget.activePage,
   );
+  final Set<int> _failedPhotos = {};
+  final Set<int> _pendingFailures = {};
 
   @override
   void didUpdateWidget(covariant _PhotoCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.photos, widget.photos)) {
+      _failedPhotos.clear();
+      _pendingFailures.clear();
+    }
     if (oldWidget.activePage != widget.activePage &&
         _controller.hasClients &&
         (_controller.page?.round() ?? 0) != widget.activePage) {
@@ -636,107 +861,133 @@ class _PhotoCarouselState extends State<_PhotoCarousel> {
     super.dispose();
   }
 
+  void _markPhotoFailed(int index) {
+    if (_failedPhotos.contains(index) || !_pendingFailures.add(index)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _pendingFailures.remove(index);
+      if (!mounted || !_failedPhotos.add(index)) return;
+      setState(() {});
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final photos = widget.photos;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(13),
-      child: SizedBox(
-        height: 190,
-        width: double.infinity,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (photos.isEmpty)
-              const _PhotoPlaceholder()
-            else
-              PageView.builder(
-                controller: _controller,
-                itemCount: photos.length,
-                onPageChanged: widget.onPageChanged,
-                itemBuilder: (context, index) => _VehicleNetworkImage(
-                  url: photos[index].url,
-                  fit: BoxFit.cover,
+    final currentPhotoAvailable =
+        photos.isNotEmpty && !_failedPhotos.contains(widget.activePage);
+    final carousel = Stack(
+      fit: StackFit.expand,
+      children: [
+        if (photos.isEmpty)
+          _PhotoPlaceholder(
+            message: 'No photo available',
+            compact: widget.narrow,
+          )
+        else
+          PageView.builder(
+            controller: _controller,
+            itemCount: photos.length,
+            onPageChanged: widget.onPageChanged,
+            itemBuilder: (context, index) => _VehicleNetworkImage(
+              url: photos[index].url,
+              fit: BoxFit.cover,
+              onError: () => _markPhotoFailed(index),
+            ),
+          ),
+        if (photos.isNotEmpty && !currentPhotoAvailable)
+          IgnorePointer(
+            child: _PhotoPlaceholder(
+              message: 'No photo available',
+              compact: widget.narrow,
+            ),
+          ),
+        if (currentPhotoAvailable)
+          Positioned(
+            top: 9,
+            left: 9,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xdd2c2a35),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                '${widget.activePage + 1}/${photos.length}',
+                style: AppTextStyles.subtitle3.copyWith(
+                  color: AppColors.white,
+                  fontSize: 9,
                 ),
               ),
-            if (photos.isNotEmpty)
-              Positioned(
-                top: 9,
-                left: 9,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xdd2c2a35),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    '${widget.activePage + 1}/${photos.length}',
-                    style: AppTextStyles.subtitle3.copyWith(
-                      color: AppColors.white,
-                      fontSize: 9,
+            ),
+          ),
+        if (currentPhotoAvailable && photos.length > 1)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 8,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var index = 0; index < photos.length; index++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 150),
+                    width: index == widget.activePage ? 14 : 6,
+                    height: 5,
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    decoration: BoxDecoration(
+                      color: index == widget.activePage
+                          ? AppColors.white
+                          : const Color(0x99ffffff),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                   ),
-                ),
-              ),
-            if (photos.length > 1)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 8,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (var index = 0; index < photos.length; index++)
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 150),
-                        width: index == widget.activePage ? 14 : 6,
-                        height: 5,
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        decoration: BoxDecoration(
-                          color: index == widget.activePage
-                              ? AppColors.white
-                              : const Color(0x99ffffff),
-                          borderRadius: BorderRadius.circular(5),
+              ],
+            ),
+          ),
+        if (currentPhotoAvailable)
+          Positioned(
+            right: 8,
+            bottom: 8,
+            child: Tooltip(
+              message: 'View larger',
+              child: Semantics(
+                button: true,
+                label: 'View larger photo',
+                child: SizedBox(
+                  height: 44,
+                  child: TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      CupertinoPageRoute<void>(
+                        builder: (_) => _FullScreenPhotoViewer(
+                          photos: photos,
+                          initialPage: widget.activePage,
                         ),
                       ),
-                  ],
-                ),
-              ),
-            if (photos.isNotEmpty)
-              Positioned(
-                right: 8,
-                bottom: 8,
-                child: TextButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    CupertinoPageRoute<void>(
-                      builder: (_) => _FullScreenPhotoViewer(
-                        photos: photos,
-                        initialPage: widget.activePage,
-                      ),
                     ),
-                  ),
-                  style: TextButton.styleFrom(
-                    backgroundColor: AppColors.white,
-                    foregroundColor: AppColors.textPrimary,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
+                    style: TextButton.styleFrom(
+                      backgroundColor: AppColors.white,
+                      foregroundColor: AppColors.textPrimary,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(44, 44),
                     ),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  icon: const Icon(Icons.open_in_full, size: 12),
-                  label: const Text(
-                    'View larger',
-                    style: TextStyle(fontSize: 9),
+                    icon: const Icon(Icons.open_in_full, size: 14),
+                    label: const Text('View larger'),
                   ),
                 ),
               ),
-          ],
-        ),
+            ),
+          ),
+      ],
+    );
+
+    return ClipRRect(
+      key: const Key('vehicle-photo-carousel'),
+      borderRadius: BorderRadius.circular(13),
+      child: SizedBox(
+        width: double.infinity,
+        child: widget.narrow && currentPhotoAvailable
+            ? AspectRatio(aspectRatio: 16 / 9, child: carousel)
+            : SizedBox(height: widget.narrow ? 120 : 190, child: carousel),
       ),
     );
   }
@@ -817,10 +1068,14 @@ class _FullScreenPhotoViewerState extends State<_FullScreenPhotoViewer> {
           Positioned(
             top: 4,
             left: 4,
-            child: IconButton(
-              tooltip: 'Close photo viewer',
-              onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.close, color: AppColors.white),
+            child: Semantics(
+              button: true,
+              label: 'Close photo viewer',
+              child: IconButton(
+                tooltip: 'Close photo viewer',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close, color: AppColors.white),
+              ),
             ),
           ),
           Positioned(
@@ -843,19 +1098,23 @@ class _VehicleNetworkImage extends StatelessWidget {
     required this.fit,
     this.background = const Color(0xffe3e3e5),
     this.foreground = AppColors.textSecondary,
+    this.onError,
   });
 
   final String url;
   final BoxFit fit;
   final Color background;
   final Color foreground;
+  final VoidCallback? onError;
 
   @override
   Widget build(BuildContext context) => Image.network(
     url,
     fit: fit,
-    errorBuilder: (context, error, stackTrace) =>
-        _PhotoPlaceholder(background: background, foreground: foreground),
+    errorBuilder: (context, error, stackTrace) {
+      onError?.call();
+      return _PhotoPlaceholder(background: background, foreground: foreground);
+    },
     loadingBuilder: (context, child, progress) => progress == null
         ? child
         : _PhotoPlaceholder(
@@ -871,11 +1130,15 @@ class _PhotoPlaceholder extends StatelessWidget {
     this.background = const Color(0xffe3e3e5),
     this.foreground = AppColors.textSecondary,
     this.showProgress = false,
+    this.message,
+    this.compact = false,
   });
 
   final Color background;
   final Color foreground;
   final bool showProgress;
+  final String? message;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -886,28 +1149,62 @@ class _PhotoPlaceholder extends StatelessWidget {
               strokeWidth: 2,
               color: foreground.withValues(alpha: .65),
             )
-          : Icon(Icons.directions_car_outlined, size: 52, color: foreground),
+          : compact && message != null
+          ? Row(
+              children: [
+                Icon(
+                  Icons.directions_car_outlined,
+                  size: 28,
+                  color: foreground,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    message!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.body2.copyWith(
+                      fontSize: 14,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.directions_car_outlined,
+                  size: 52,
+                  color: foreground,
+                ),
+                if (message != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    message!,
+                    style: AppTextStyles.subtitle3.copyWith(
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
     ),
   );
 }
 
 class _InfoCard extends StatelessWidget {
-  const _InfoCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.subtitle,
-  });
+  const _InfoCard({required this.label, required this.value, this.subtitle});
 
-  final IconData icon;
   final String label;
   final String value;
   final String? subtitle;
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 70,
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+    height: 112,
+    padding: const EdgeInsets.all(8),
     decoration: BoxDecoration(
       color: AppColors.white,
       border: Border.all(color: const Color(0xffe4d8ed)),
@@ -916,30 +1213,23 @@ class _InfoCard extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(icon, size: 12, color: AppColors.primary),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.subtitle3.copyWith(
-                  fontSize: 6,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-          ],
+        Text(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppTextStyles.subtitle3.copyWith(
+            fontSize: 12,
+            height: 1.15,
+            color: AppColors.textPrimary,
+          ),
         ),
-        const Spacer(),
+        const SizedBox(height: 4),
         Text(
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTextStyles.subtitle3.copyWith(
-            fontSize: 10,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -949,8 +1239,8 @@ class _InfoCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyles.subtitle3.copyWith(
-              fontSize: 7,
-              color: AppColors.textSecondary,
+              fontSize: 9,
+              color: AppColors.textPrimary,
             ),
           ),
       ],
@@ -958,15 +1248,78 @@ class _InfoCard extends StatelessWidget {
   );
 }
 
+class _SummaryCardCell extends StatelessWidget {
+  const _SummaryCardCell({
+    required this.label,
+    required this.value,
+    this.subtitle,
+  });
+
+  final String label;
+  final String value;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final valueMaxLines = MediaQuery.textScalerOf(context).scale(16) > 16
+        ? 2
+        : 1;
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.body2.copyWith(
+              fontSize: 12,
+              fontWeight: FontWeight.w400,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            maxLines: valueMaxLines,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyles.subtitle2.copyWith(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtitle!,
+              maxLines: valueMaxLines,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.body2.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _DetailCard extends StatelessWidget {
-  const _DetailCard({required this.child});
+  const _DetailCard({super.key, required this.child, this.padding});
 
   final Widget child;
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.all(11),
+    padding: padding ?? const EdgeInsets.all(11),
     decoration: BoxDecoration(
       color: AppColors.white,
       borderRadius: BorderRadius.circular(13),
@@ -1010,73 +1363,144 @@ class _SpecValue {
 }
 
 class _SpecColumn extends StatelessWidget {
-  const _SpecColumn({required this.values});
+  const _SpecColumn({required this.values, this.compact = false});
 
   final List<_SpecValue> values;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Column(
     children: [
       for (var index = 0; index < values.length; index++) ...[
-        _SpecRow(spec: values[index]),
+        _SpecRow(spec: values[index], compact: compact),
         if (index != values.length - 1)
-          const Divider(height: 1, color: Color(0xfff0edf2)),
+          Divider(
+            height: 1,
+            color: compact ? AppColors.divider : const Color(0xfff0edf2),
+          ),
       ],
     ],
   );
 }
 
 class _SpecRow extends StatelessWidget {
-  const _SpecRow({required this.spec});
+  const _SpecRow({required this.spec, this.compact = false});
 
   final _SpecValue spec;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Icon(spec.icon, size: 13, color: AppColors.textPrimary),
-        const SizedBox(width: 5),
-        Expanded(
-          flex: 5,
-          child: Text(
-            spec.label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.subtitle3.copyWith(
-              fontSize: 9,
-              color: AppColors.textSecondary,
-            ),
+  Widget build(BuildContext context) {
+    if (compact) {
+      return ConstrainedBox(
+        key: ValueKey('vehicle-spec-row-${spec.label}'),
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(spec.icon, size: 18, color: AppColors.textPrimary),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 5,
+                child: Text(
+                  spec.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.body2.copyWith(
+                    fontSize: 14,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                flex: 4,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (spec.indicatorColor != null) ...[
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: spec.indicatorColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        spec.value,
+                        textAlign: TextAlign.end,
+                        softWrap: true,
+                        style: AppTextStyles.body2.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: 4),
-        if (spec.indicatorColor != null) ...[
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: spec.indicatorColor,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 4),
-        ],
-        Flexible(
-          flex: 4,
-          child: Text(
-            spec.value,
-            textAlign: TextAlign.right,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.subtitle3.copyWith(
-              fontSize: 9,
-              color: AppColors.textPrimary,
-            ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(spec.icon, size: 16, color: AppColors.textPrimary),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 5,
+                child: Text(
+                  spec.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.subtitle3.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (spec.indicatorColor != null) ...[
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: spec.indicatorColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                flex: 4,
+                child: Text(
+                  spec.value,
+                  textAlign: TextAlign.right,
+                  softWrap: true,
+                  style: AppTextStyles.subtitle3.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

@@ -48,6 +48,9 @@ class VehicleDeletionFlow {
     required FutureOr<void> Function() onUnauthorized,
     required VoidCallback onChanged,
     bool showRentedWarning = false,
+    String confirmationTitle = 'Delete or archive car?',
+    String? confirmationMessage,
+    String confirmationLabel = 'Delete car',
   }) async {
     if (_active || !apiClient.canDeleteVehicles) return null;
 
@@ -59,15 +62,17 @@ class VehicleDeletionFlow {
           ? '\n\nWarning: This car is currently marked RENTED. Check its '
                 'active rental before deleting.'
           : '';
+      final message =
+          confirmationMessage ??
+          'Delete ${vehicle.brand} ${vehicle.model} (registration '
+              '${registrationNumber == null || registrationNumber.isEmpty ? '—' : registrationNumber})? '
+              'Cars with booking, rental, maintenance, or damage history are '
+              'archived instead of permanently deleted.';
       final confirmed = await showCustomConfirmationDialog(
         context,
-        title: 'Delete or archive car?',
-        message:
-            'Delete ${vehicle.brand} ${vehicle.model} (registration '
-            '${registrationNumber == null || registrationNumber.isEmpty ? '—' : registrationNumber})? '
-            'Cars with booking, rental, maintenance, or damage history are '
-            'archived instead of permanently deleted.$rentedWarning',
-        confirmLabel: 'Delete car',
+        title: confirmationTitle,
+        message: '$message$rentedWarning',
+        confirmLabel: confirmationLabel,
         isDestructive: true,
         icon: Icons.delete_outline,
       );
@@ -113,6 +118,9 @@ class VehicleDeletionFlow {
                 onUnauthorized: onUnauthorized,
                 onChanged: onChanged,
                 showRentedWarning: showRentedWarning,
+                confirmationTitle: confirmationTitle,
+                confirmationMessage: confirmationMessage,
+                confirmationLabel: confirmationLabel,
               ),
             ),
           );
