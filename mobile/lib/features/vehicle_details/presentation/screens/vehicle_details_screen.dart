@@ -11,6 +11,9 @@ import '../../../add_vehicle/presentation/screens/vehicle_info_screen.dart';
 import '../../../home/presentation/widgets/vehicle_display.dart';
 import '../../data/vehicle_details_repository.dart';
 import '../../models/vehicle_detail.dart';
+import '../../../../core/widgets/custom_confirmation_dialog.dart';
+
+enum VehicleDeletionOutcome { deleted, archived, alreadyDeleted }
 
 class VehicleDetailsScreen extends StatefulWidget {
   const VehicleDetailsScreen({
@@ -46,6 +49,8 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
   bool _needsSignIn = false;
   int _activePhoto = 0;
   bool _autoEditStarted = false;
+  bool _deleteFlowActive = false;
+  bool _deleting = false;
 
   @override
   void initState() {
@@ -106,6 +111,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
   }
 
   Future<void> _openEdit(VehicleDetail vehicle) async {
+    if (_deleteFlowActive || _deleting) return;
     final saved = await Navigator.of(context).push<bool>(
       CupertinoPageRoute<bool>(
         settings: const RouteSettings(name: editVehicleFlowRouteName),
@@ -118,6 +124,93 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
     await widget.onVehicleUpdated?.call();
   }
 
+  Future<void> _deleteVehicle() async {
+    final vehicle = _vehicle;
+    if (_deleteFlowActive ||
+        _deleting ||
+        vehicle == null ||
+        !apiClient.canDeleteVehicles) {
+      return;
+    }
+
+    setState(() => _deleteFlowActive = true);
+    var leavingScreen = false;
+    try {
+      final registrationNumber = vehicle.registrationNumber?.trim();
+      final confirmed = await showCustomConfirmationDialog(
+        context,
+        title: 'Delete or archive car?',
+        message:
+            'Delete ${vehicle.brand} ${vehicle.model} (registration '
+            '${registrationNumber == null || registrationNumber.isEmpty ? '—' : registrationNumber})? '
+            'Cars with booking, rental, maintenance, or damage history are '
+            'archived instead of permanently deleted.',
+        confirmLabel: 'Delete car',
+        isDestructive: true,
+        icon: Icons.delete_outline,
+      );
+      if (!mounted) return;
+      if (!confirmed) return;
+
+      setState(() => _deleting = true);
+      final result = await _repository.deleteVehicle(widget.vehicleId);
+      if (!mounted) return;
+      leavingScreen = true;
+      Navigator.of(context).pop(
+        result.archived
+            ? VehicleDeletionOutcome.archived
+            : VehicleDeletionOutcome.deleted,
+      );
+    } on VehicleDeletionException catch (error) {
+      if (!mounted) return;
+      switch (error.kind) {
+        case VehicleDeletionFailure.notFound:
+          leavingScreen = true;
+          Navigator.of(context).pop(VehicleDeletionOutcome.alreadyDeleted);
+        case VehicleDeletionFailure.blocked:
+          _showDeletionError(error.message);
+        case VehicleDeletionFailure.forbidden:
+          _showDeletionError("You don't have permission to delete this car.");
+        case VehicleDeletionFailure.unauthorized:
+          _showDeletionError('Your staff session expired. Sign in again.');
+          await widget.onSignIn();
+          if (!mounted) return;
+          if (apiClient.hasSession) {
+            await _load();
+            if (!mounted) return;
+          }
+        case VehicleDeletionFailure.network:
+          _showDeletionError(error.message, retryable: true);
+        case VehicleDeletionFailure.other:
+          _showDeletionError(error.message);
+      }
+    } on FormatException catch (error) {
+      if (!mounted) return;
+      _showDeletionError(error.message);
+    } finally {
+      if (mounted && !leavingScreen) {
+        setState(() {
+          _deleting = false;
+          _deleteFlowActive = false;
+        });
+      }
+    }
+  }
+
+  void _showDeletionError(String message, {bool retryable = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        action: retryable
+            ? SnackBarAction(
+                label: 'Retry',
+                onPressed: () => unawaited(_deleteVehicle()),
+              )
+            : null,
+      ),
+    );
+  }
+
   String get _vehicleTitle {
     final brand = _vehicle?.brand ?? widget.initialBrand ?? '';
     final model = _vehicle?.model ?? widget.initialModel ?? '';
@@ -126,56 +219,84 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xfff5f5fc),
-      appBar: AppBar(
-        backgroundColor: AppColors.primary,
-        foregroundColor: AppColors.white,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.arrow_back),
-        ),
-        titleSpacing: 0,
-        title: Row(
-          children: [
-            Image.asset('assets/images/logo.png', height: 34),
-            const SizedBox(width: 8),
-            Text(
-              'Finovo',
-              style: AppTextStyles.heading6.copyWith(color: AppColors.white),
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: const Color(0xfff5f5fc),
+          appBar: AppBar(
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.white,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            leading: IconButton(
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onPressed: _deleteFlowActive
+                  ? null
+                  : () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back),
             ),
-          ],
+            titleSpacing: 0,
+            title: Row(
+              children: [
+                Image.asset('assets/images/logo.png', height: 34),
+                const SizedBox(width: 8),
+                Text(
+                  'Finovo',
+                  style: AppTextStyles.heading6.copyWith(
+                    color: AppColors.white,
+                  ),
+                ),
+              ],
+            ),
+            actions: const [
+              Icon(Icons.notifications_none, size: 20),
+              SizedBox(width: 13),
+              Padding(
+                padding: EdgeInsets.only(right: 14),
+                child: CircleAvatar(
+                  radius: 13,
+                  backgroundColor: Color(0xff1e3a5f),
+                  child: Text('NR', style: TextStyle(fontSize: 8)),
+                ),
+              ),
+            ],
+          ),
+          body: RefreshIndicator(
+            onRefresh: _load,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(15, 12, 15, 24),
+              child: _error != null
+                  ? _errorView()
+                  : _loading && _vehicle == null
+                  ? _loadingView()
+                  : _vehicle == null
+                  ? _loadingView()
+                  : _details(_vehicle!),
+            ),
+          ),
         ),
-        actions: const [
-          Icon(Icons.notifications_none, size: 20),
-          SizedBox(width: 13),
-          Padding(
-            padding: EdgeInsets.only(right: 14),
-            child: CircleAvatar(
-              radius: 13,
-              backgroundColor: Color(0xff1e3a5f),
-              child: Text('NR', style: TextStyle(fontSize: 8)),
+        if (_deleting) ...[
+          const ModalBarrier(dismissible: false, color: Color(0x66000000)),
+          Center(
+            child: Material(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(12),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(strokeWidth: 2),
+                    SizedBox(height: 12),
+                    Text('Deleting or archiving vehicle...'),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(15, 12, 15, 24),
-          child: _error != null
-              ? _errorView()
-              : _loading && _vehicle == null
-              ? _loadingView()
-              : _vehicle == null
-              ? _loadingView()
-              : _details(_vehicle!),
-        ),
-      ),
+      ],
     );
   }
 
@@ -261,7 +382,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
             SizedBox(
               height: 34,
               child: FilledButton.icon(
-                onPressed: () => _openEdit(vehicle),
+                onPressed: _deleteFlowActive ? null : () => _openEdit(vehicle),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.secondary50,
                   foregroundColor: AppColors.textPrimary,
@@ -272,6 +393,26 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
                 label: const Text('Edit', style: TextStyle(fontSize: 11)),
               ),
             ),
+            if (apiClient.canDeleteVehicles) ...[
+              const SizedBox(width: 5),
+              SizedBox(
+                key: const Key('delete-vehicle'),
+                height: 34,
+                child: OutlinedButton.icon(
+                  onPressed: _deleteFlowActive ? null : _deleteVehicle,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                  ),
+                  icon: const Icon(Icons.delete_outline, size: 14),
+                  label: const Text('Delete', style: TextStyle(fontSize: 11)),
+                ),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 3),

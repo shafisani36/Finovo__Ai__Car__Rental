@@ -107,6 +107,32 @@ class ApiClient {
   Future<Map<String, dynamic>> put(String path, Map<String, Object?> body) =>
       _request('PUT', path, body: body);
 
+  Future<Map<String, dynamic>> delete(String path) => _request('DELETE', path);
+
+  bool get canDeleteVehicles {
+    final token = _accessToken;
+    if (token == null) return false;
+    final parts = token.split('.');
+    if (parts.length != 3) return false;
+    try {
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      );
+      if (payload is! Map<String, dynamic>) return false;
+      final roles = payload['roles'];
+      return roles is List &&
+          roles.any(
+            (role) =>
+                role is String &&
+                const {'ADMIN', 'SUPER_ADMIN', 'FLEET_MANAGER'}.contains(role),
+          );
+    } on FormatException {
+      return false;
+    } on ArgumentError {
+      return false;
+    }
+  }
+
   Future<Map<String, dynamic>> _request(
     String method,
     String path, {

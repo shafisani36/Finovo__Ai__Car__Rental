@@ -56,8 +56,8 @@ class _CarsListSectionState extends State<CarsListSection> {
     VehicleListItem vehicle, {
     bool autoEdit = false,
   }) async {
-    await Navigator.of(context).push<void>(
-      CupertinoPageRoute<void>(
+    final outcome = await Navigator.of(context).push<VehicleDeletionOutcome>(
+      CupertinoPageRoute<VehicleDeletionOutcome>(
         builder: (_) => VehicleDetailsScreen(
           vehicleId: vehicle.id,
           initialBrand: vehicle.brand,
@@ -68,6 +68,19 @@ class _CarsListSectionState extends State<CarsListSection> {
         ),
       ),
     );
+    if (!mounted || outcome == null) return;
+
+    await widget.controller.load();
+    if (!mounted) return;
+    final message = switch (outcome) {
+      VehicleDeletionOutcome.deleted => 'Car deleted.',
+      VehicleDeletionOutcome.archived =>
+        'Car archived to protect its historical records.',
+      VehicleDeletionOutcome.alreadyDeleted =>
+        'This car was already deleted. The list has been refreshed.',
+    };
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

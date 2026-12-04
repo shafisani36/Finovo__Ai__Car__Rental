@@ -159,6 +159,165 @@ void main() {
       ),
     );
   });
+
+  test('deletes a vehicle and parses the backend result', () async {
+    final transport = _MockClient([
+      http.Response(
+        jsonEncode({
+          'success': true,
+          'message': 'Vehicle deleted permanently',
+          'archived': false,
+        }),
+        200,
+      ),
+    ]);
+    final repository = ApiVehicleDetailsRepository(
+      client: ApiClient(
+        client: transport,
+        baseUri: Uri.parse('https://api.example.test/api/v1'),
+      ),
+    );
+
+    final result = await repository.deleteVehicle('car/1');
+
+    expect(result.archived, isFalse);
+    expect(result.message, 'Vehicle deleted permanently');
+    expect(transport.requests.single.method, 'DELETE');
+    expect(transport.requests.single.url.path, '/api/v1/vehicles/car%2F1');
+  });
+
+  test('maps a missing vehicle to a typed not-found error', () async {
+    final repository = _repository([
+      http.Response(
+        jsonEncode({
+          'success': false,
+          'error': {'code': 'NOT_FOUND', 'message': 'Vehicle not found'},
+        }),
+        404,
+      ),
+    ]);
+
+    await expectLater(
+      repository.deleteVehicle('missing'),
+      throwsA(
+        isA<VehicleDeletionException>()
+            .having(
+              (error) => error.kind,
+              'kind',
+              VehicleDeletionFailure.notFound,
+            )
+            .having((error) => error.message, 'message', 'Vehicle not found'),
+      ),
+    );
+  });
+
+  test('maps a conflict to a typed blocked error', () async {
+    final repository = _repository([
+      http.Response(
+        jsonEncode({
+          'success': false,
+          'error': {
+            'code': 'IN_USE',
+            'message': 'This record is linked to other records.',
+          },
+        }),
+        409,
+      ),
+    ]);
+
+    await expectLater(
+      repository.deleteVehicle('car-1'),
+      throwsA(
+        isA<VehicleDeletionException>()
+            .having(
+              (error) => error.kind,
+              'kind',
+              VehicleDeletionFailure.blocked,
+            )
+            .having(
+              (error) => error.message,
+              'message',
+              'This record is linked to other records.',
+            ),
+      ),
+    );
+  });
+
+  test('maps forbidden deletion to a typed permission error', () async {
+    final repository = _repository([
+      http.Response(
+        jsonEncode({
+          'success': false,
+          'error': {'code': 'FORBIDDEN', 'message': 'Access denied'},
+        }),
+        403,
+      ),
+    ]);
+
+    await expectLater(
+      repository.deleteVehicle('car-1'),
+      throwsA(
+        isA<VehicleDeletionException>()
+            .having(
+              (error) => error.kind,
+              'kind',
+              VehicleDeletionFailure.forbidden,
+            )
+            .having((error) => error.message, 'message', 'Access denied'),
+      ),
+    );
+  });
+
+  test('maps an expired session to a typed unauthorized error', () async {
+    final repository = _repository([
+      http.Response(
+        jsonEncode({
+          'success': false,
+          'error': {'code': 'UNAUTHORIZED', 'message': 'Sign in again'},
+        }),
+        401,
+      ),
+    ]);
+
+    await expectLater(
+      repository.deleteVehicle('car-1'),
+      throwsA(
+        isA<VehicleDeletionException>()
+            .having(
+              (error) => error.kind,
+              'kind',
+              VehicleDeletionFailure.unauthorized,
+            )
+            .having((error) => error.message, 'message', 'Sign in again'),
+      ),
+    );
+  });
+
+  test('maps transport failures to a typed network error', () async {
+    final repository = ApiVehicleDetailsRepository(
+      client: ApiClient(
+        client: _FailingClient(),
+        baseUri: Uri.parse('https://api.example.test/api/v1'),
+      ),
+    );
+
+    await expectLater(
+      repository.deleteVehicle('car-1'),
+      throwsA(
+        isA<VehicleDeletionException>()
+            .having(
+              (error) => error.kind,
+              'kind',
+              VehicleDeletionFailure.network,
+            )
+            .having(
+              (error) => error.message,
+              'message',
+              startsWith('Could not reach the Finovo server:'),
+            ),
+      ),
+    );
+  });
 }
 
 ApiVehicleDetailsRepository _repository(List<http.Response> responses) =>
@@ -189,5 +348,12 @@ class _MockClient extends http.BaseClient {
       response.statusCode,
       headers: response.headers,
     );
+  }
+}
+
+class _FailingClient extends http.BaseClient {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    throw http.ClientException('offline');
   }
 }

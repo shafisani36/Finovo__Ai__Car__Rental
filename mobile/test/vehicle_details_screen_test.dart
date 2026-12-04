@@ -70,6 +70,13 @@ void main() {
 
 class _FakeDetailsRepository implements VehicleDetailsRepository {
   @override
+  Future<VehicleDeletionResult> deleteVehicle(String id) async =>
+      const VehicleDeletionResult(
+        archived: false,
+        message: 'Vehicle deleted permanently',
+      );
+
+  @override
   Future<VehicleDetail> fetchVehicleById(String id) async => VehicleDetail(
     id: id,
     brand: 'Toyota',
@@ -110,6 +117,13 @@ class _FakeDetailsRepository implements VehicleDetailsRepository {
 
 class _RetryDetailsRepository implements VehicleDetailsRepository {
   var calls = 0;
+
+  @override
+  Future<VehicleDeletionResult> deleteVehicle(String id) async =>
+      const VehicleDeletionResult(
+        archived: false,
+        message: 'Vehicle deleted permanently',
+      );
 
   @override
   Future<VehicleDetail> fetchVehicleById(String id) async {
