@@ -11,9 +11,7 @@ import '../../../add_vehicle/presentation/screens/vehicle_info_screen.dart';
 import '../../../home/presentation/widgets/vehicle_display.dart';
 import '../../data/vehicle_details_repository.dart';
 import '../../models/vehicle_detail.dart';
-import '../../../../core/widgets/custom_confirmation_dialog.dart';
-
-enum VehicleDeletionOutcome { deleted, archived, alreadyDeleted }
+import '../vehicle_deletion_flow.dart';
 
 class VehicleDetailsScreen extends StatefulWidget {
   const VehicleDetailsScreen({
@@ -49,8 +47,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
   bool _needsSignIn = false;
   int _activePhoto = 0;
   bool _autoEditStarted = false;
-  bool _deleteFlowActive = false;
-  bool _deleting = false;
+  final _deletionFlow = VehicleDeletionFlow();
 
   @override
   void initState() {
@@ -111,7 +108,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
   }
 
   Future<void> _openEdit(VehicleDetail vehicle) async {
-    if (_deleteFlowActive || _deleting) return;
+    if (_deletionFlow.isActive) return;
     final saved = await Navigator.of(context).push<bool>(
       CupertinoPageRoute<bool>(
         settings: const RouteSettings(name: editVehicleFlowRouteName),
@@ -126,89 +123,34 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
 
   Future<void> _deleteVehicle() async {
     final vehicle = _vehicle;
-    if (_deleteFlowActive ||
-        _deleting ||
-        vehicle == null ||
-        !apiClient.canDeleteVehicles) {
-      return;
-    }
-
-    setState(() => _deleteFlowActive = true);
-    var leavingScreen = false;
-    try {
-      final registrationNumber = vehicle.registrationNumber?.trim();
-      final confirmed = await showCustomConfirmationDialog(
-        context,
-        title: 'Delete or archive car?',
-        message:
-            'Delete ${vehicle.brand} ${vehicle.model} (registration '
-            '${registrationNumber == null || registrationNumber.isEmpty ? '—' : registrationNumber})? '
-            'Cars with booking, rental, maintenance, or damage history are '
-            'archived instead of permanently deleted.',
-        confirmLabel: 'Delete car',
-        isDestructive: true,
-        icon: Icons.delete_outline,
-      );
-      if (!mounted) return;
-      if (!confirmed) return;
-
-      setState(() => _deleting = true);
-      final result = await _repository.deleteVehicle(widget.vehicleId);
-      if (!mounted) return;
-      leavingScreen = true;
-      Navigator.of(context).pop(
-        result.archived
-            ? VehicleDeletionOutcome.archived
-            : VehicleDeletionOutcome.deleted,
-      );
-    } on VehicleDeletionException catch (error) {
-      if (!mounted) return;
-      switch (error.kind) {
-        case VehicleDeletionFailure.notFound:
-          leavingScreen = true;
-          Navigator.of(context).pop(VehicleDeletionOutcome.alreadyDeleted);
-        case VehicleDeletionFailure.blocked:
-          _showDeletionError(error.message);
-        case VehicleDeletionFailure.forbidden:
-          _showDeletionError("You don't have permission to delete this car.");
-        case VehicleDeletionFailure.unauthorized:
-          _showDeletionError('Your staff session expired. Sign in again.');
-          await widget.onSignIn();
-          if (!mounted) return;
-          if (apiClient.hasSession) {
-            await _load();
-            if (!mounted) return;
-          }
-        case VehicleDeletionFailure.network:
-          _showDeletionError(error.message, retryable: true);
-        case VehicleDeletionFailure.other:
-          _showDeletionError(error.message);
-      }
-    } on FormatException catch (error) {
-      if (!mounted) return;
-      _showDeletionError(error.message);
-    } finally {
-      if (mounted && !leavingScreen) {
-        setState(() {
-          _deleting = false;
-          _deleteFlowActive = false;
-        });
-      }
-    }
-  }
-
-  void _showDeletionError(String message, {bool retryable = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        action: retryable
-            ? SnackBarAction(
-                label: 'Retry',
-                onPressed: () => unawaited(_deleteVehicle()),
-              )
-            : null,
+    if (vehicle == null) return;
+    await _deletionFlow.run(
+      context,
+      vehicle: VehicleDeletionRequest(
+        id: vehicle.id,
+        brand: vehicle.brand,
+        model: vehicle.model,
+        registrationNumber: vehicle.registrationNumber,
+        status: vehicle.status,
       ),
+      repository: _repository,
+      onSuccess: (outcome) {
+        if (!mounted) return;
+        Navigator.of(context).pop(outcome);
+      },
+      onUnauthorized: () async {
+        await widget.onSignIn();
+        if (!mounted) return;
+        if (apiClient.hasSession) {
+          await _load();
+          if (!mounted) return;
+        }
+      },
+      onChanged: () {
+        if (mounted) setState(() {});
+      },
     );
+    if (!mounted) return;
   }
 
   String get _vehicleTitle {
@@ -230,7 +172,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
             elevation: 0,
             leading: IconButton(
               tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onPressed: _deleteFlowActive
+              onPressed: _deletionFlow.isActive
                   ? null
                   : () => Navigator.of(context).maybePop(),
               icon: const Icon(Icons.arrow_back),
@@ -276,7 +218,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
             ),
           ),
         ),
-        if (_deleting) ...[
+        if (_deletionFlow.isDeleting) ...[
           const ModalBarrier(dismissible: false, color: Color(0x66000000)),
           Center(
             child: Material(
@@ -382,7 +324,9 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
             SizedBox(
               height: 34,
               child: FilledButton.icon(
-                onPressed: _deleteFlowActive ? null : () => _openEdit(vehicle),
+                onPressed: _deletionFlow.isActive
+                    ? null
+                    : () => _openEdit(vehicle),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.secondary50,
                   foregroundColor: AppColors.textPrimary,
@@ -399,7 +343,7 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen> {
                 key: const Key('delete-vehicle'),
                 height: 34,
                 child: OutlinedButton.icon(
-                  onPressed: _deleteFlowActive ? null : _deleteVehicle,
+                  onPressed: _deletionFlow.isActive ? null : _deleteVehicle,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Theme.of(context).colorScheme.error,
                     side: BorderSide(

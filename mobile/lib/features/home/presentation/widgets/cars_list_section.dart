@@ -5,9 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_text_theme.dart';
+import '../../../../core/network/api_client.dart';
 import '../../models/vehicle_list_item.dart';
 import '../home_fleet_controller.dart';
 import 'vehicle_display.dart';
+import '../../../vehicle_details/data/vehicle_details_repository.dart';
+import '../../../vehicle_details/presentation/vehicle_deletion_flow.dart';
 import '../../../vehicle_details/presentation/screens/vehicle_details_screen.dart';
 
 class CarsListSection extends StatefulWidget {
@@ -15,10 +18,12 @@ class CarsListSection extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onSignIn,
+    this.vehicleDetailsRepository,
   });
 
   final HomeFleetController controller;
   final FutureOr<void> Function() onSignIn;
+  final VehicleDetailsRepository? vehicleDetailsRepository;
 
   @override
   State<CarsListSection> createState() => _CarsListSectionState();
@@ -34,8 +39,12 @@ class _CarsListSectionState extends State<CarsListSection> {
     ('RESERVED', 'Reserved'),
   ];
 
+  late final VehicleDetailsRepository _vehicleRepository =
+      widget.vehicleDetailsRepository ?? ApiVehicleDetailsRepository();
+  final _deletionFlow = VehicleDeletionFlow();
   final _searchController = TextEditingController();
   Timer? _searchTimer;
+  String? _busyVehicleId;
 
   @override
   void dispose() {
@@ -63,24 +72,65 @@ class _CarsListSectionState extends State<CarsListSection> {
           initialBrand: vehicle.brand,
           initialModel: vehicle.model,
           onSignIn: widget.onSignIn,
+          repository: _vehicleRepository,
           onVehicleUpdated: widget.controller.load,
           autoEdit: autoEdit,
         ),
       ),
     );
     if (!mounted || outcome == null) return;
+    if (outcome == VehicleDeletionOutcome.archived) {
+      widget.controller.excludeArchivedVehicle(vehicle);
+    }
 
     await widget.controller.load();
     if (!mounted) return;
-    final message = switch (outcome) {
-      VehicleDeletionOutcome.deleted => 'Car deleted.',
-      VehicleDeletionOutcome.archived =>
-        'Car archived to protect its historical records.',
-      VehicleDeletionOutcome.alreadyDeleted =>
-        'This car was already deleted. The list has been refreshed.',
-    };
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+        .showSnackBar(
+          SnackBar(content: Text(vehicleDeletionSuccessMessage(outcome))),
+        );
+  }
+
+  Future<void> _deleteListVehicle(VehicleListItem vehicle) async {
+    await _deletionFlow.run(
+      context,
+      vehicle: VehicleDeletionRequest(
+        id: vehicle.id,
+        brand: vehicle.brand,
+        model: vehicle.model,
+        registrationNumber: vehicle.registrationNumber,
+        status: vehicle.status,
+      ),
+      repository: _vehicleRepository,
+      onSuccess: (outcome) async {
+        if (!mounted) return;
+        if (outcome == VehicleDeletionOutcome.archived) {
+          widget.controller.excludeArchivedVehicle(vehicle);
+        }
+        await widget.controller.load();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(
+              SnackBar(content: Text(vehicleDeletionSuccessMessage(outcome))),
+            );
+      },
+      onUnauthorized: () async {
+        await widget.onSignIn();
+        if (!mounted) return;
+        if (apiClient.hasSession) {
+          await widget.controller.load();
+          if (!mounted) return;
+        }
+      },
+      onChanged: () {
+        if (!mounted) return;
+        setState(() {
+          _busyVehicleId = _deletionFlow.isActive ? vehicle.id : null;
+        });
+      },
+      showRentedWarning: true,
+    );
+    if (!mounted) return;
   }
 
   @override
@@ -328,7 +378,7 @@ class _CarsListSectionState extends State<CarsListSection> {
             child: VehicleStatusChip(status: vehicle.status),
           ),
         ),
-        _TableCell(width: 128, child: _actions(vehicle)),
+        _TableCell(width: 152, child: _actions(vehicle)),
       ],
       backgroundColor: color,
     );
@@ -438,43 +488,66 @@ class _CarsListSectionState extends State<CarsListSection> {
     );
   }
 
-  Widget _actions(VehicleListItem vehicle) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      SizedBox(
-        width: 40,
-        height: 40,
-        child: IconButton(
-          tooltip: 'View car',
-          onPressed: () => _openVehicleDetails(vehicle),
-          padding: EdgeInsets.zero,
-          icon: const Icon(
-            Icons.visibility_outlined,
-            size: 14,
-            color: Color(0xff6b6280),
+  Widget _actions(VehicleListItem vehicle) {
+    final isBusy = _deletionFlow.isActive && _busyVehicleId == vehicle.id;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 40,
+          height: 40,
+          child: IconButton(
+            tooltip: 'View car',
+            onPressed: isBusy ? null : () => _openVehicleDetails(vehicle),
+            padding: EdgeInsets.zero,
+            icon: const Icon(
+              Icons.visibility_outlined,
+              size: 14,
+              color: Color(0xff6b6280),
+            ),
           ),
         ),
-      ),
-      SizedBox(
-        width: 40,
-        height: 40,
-        child: IconButton(
-          tooltip: 'Edit car',
-          onPressed: () => _openVehicleDetails(vehicle, autoEdit: true),
-          padding: EdgeInsets.zero,
-          icon: const Icon(
-            Icons.edit_outlined,
-            size: 14,
-            color: Color(0xff6b6280),
+        SizedBox(
+          width: 40,
+          height: 40,
+          child: IconButton(
+            tooltip: 'Edit car',
+            onPressed: isBusy
+                ? null
+                : () => _openVehicleDetails(vehicle, autoEdit: true),
+            padding: EdgeInsets.zero,
+            icon: const Icon(
+              Icons.edit_outlined,
+              size: 14,
+              color: Color(0xff6b6280),
+            ),
           ),
         ),
-      ),
-      const SizedBox(
-        width: 23,
-        child: Icon(Icons.delete_outline, size: 14, color: Color(0xffdc5555)),
-      ),
-    ],
-  );
+        if (apiClient.canDeleteVehicles)
+          SizedBox(
+            key: Key('delete-car-${vehicle.id}'),
+            width: 48,
+            height: 48,
+            child: IconButton(
+              tooltip: 'Delete car',
+              onPressed: isBusy ? null : () => _deleteListVehicle(vehicle),
+              padding: EdgeInsets.zero,
+              icon: _deletionFlow.isDeleting && isBusy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(
+                      Icons.delete_outline,
+                      size: 18,
+                      color: Color(0xffdc5555),
+                    ),
+            ),
+          ),
+      ],
+    );
+  }
 
   Widget _buildFooter(HomeFleetController controller) {
     final start = controller.total == 0
