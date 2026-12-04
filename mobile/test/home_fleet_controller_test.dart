@@ -1,11 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rental_car/app/theme/app_colors.dart';
 import 'package:rental_car/features/add_vehicle/data/add_vehicle_repository.dart';
 import 'package:rental_car/features/home/data/home_fleet_repository.dart';
 import 'package:rental_car/features/home/models/vehicle_list_item.dart';
 import 'package:rental_car/features/home/models/vehicle_stats.dart';
 import 'package:rental_car/features/home/presentation/home_fleet_controller.dart';
 import 'package:rental_car/features/home/presentation/widgets/cars_list_section.dart';
+import 'package:rental_car/features/home/presentation/widgets/vehicle_card.dart';
+import 'package:rental_car/features/home/presentation/widgets/vehicle_stats_section.dart';
+import 'package:rental_car/features/vehicle_details/data/vehicle_details_repository.dart';
+import 'package:rental_car/features/vehicle_details/models/vehicle_detail.dart';
+import 'package:rental_car/features/vehicle_details/presentation/screens/vehicle_details_screen.dart';
 
 void main() {
   test('filters reset pagination and reset clears every filter', () async {
@@ -46,7 +52,7 @@ void main() {
     expect(paginationWindow(25, 25), [21, 22, 23, 24, 25]);
   });
 
-  testWidgets('cars section has no overflow at a 360 pixel width', (
+  testWidgets('narrow cars section shows cards and opens vehicle details', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 800);
@@ -76,15 +82,174 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: CarsListSection(controller: controller, onSignIn: () {}),
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: CarsListSection(
+                controller: controller,
+                onSignIn: () {},
+                vehicleDetailsRepository: _FakeDetailsRepository(),
+              ),
+            ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
+    expect(find.byType(VehicleCard), findsOneWidget);
+    expect(find.text('Toyota Corolla'), findsOneWidget);
+    expect(find.text('Available'), findsOneWidget);
+    expect(find.text('Sedan · 2024'), findsOneWidget);
+    expect(find.text('Toyota · Sedan · 2024'), findsNothing);
+    expect(find.text('ABC-1234'), findsOneWidget);
+    expect(find.text('\$45 / day'), findsOneWidget);
+
+    final metaStyle = tester.widget<Text>(find.text('Sedan · 2024')).style;
+    final registrationStyle = tester.widget<Text>(find.text('ABC-1234')).style;
+    expect(registrationStyle, metaStyle);
+    expect(metaStyle?.color, AppColors.textPrimary);
+    expect(registrationStyle?.fontFamily, isNot('monospace'));
+
+    final resetFinder = find.widgetWithText(TextButton, 'Reset');
+    expect(tester.widget<TextButton>(resetFinder).onPressed, isNull);
+    expect(
+      tester.widget<Text>(find.text('Reset')).style?.color,
+      AppColors.textSecondary,
+    );
+    await tester.enterText(find.byType(TextField), 'Corolla');
+    await tester.pump();
+    expect(tester.widget<TextButton>(resetFinder).onPressed, isNotNull);
+    expect(
+      tester.widget<Text>(find.text('Reset')).style?.color,
+      AppColors.primary,
+    );
+    await tester.tap(resetFinder);
+    await tester.pumpAndSettle();
+    expect(controller.search, isEmpty);
+    expect(controller.page, 1);
+    expect(tester.widget<TextButton>(resetFinder).onPressed, isNull);
+
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byType(VehicleCard));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(VehicleDetailsScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('wide cars section keeps the table layout', (tester) async {
+    tester.view.physicalSize = const Size(700, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = HomeFleetController(
+      repository: _FakeRepository(
+        vehicles: const [
+          VehicleListItem(
+            id: 'car-1',
+            brand: 'Toyota',
+            model: 'Corolla',
+            year: 2024,
+            registrationNumber: 'ABC-1234',
+            categoryName: 'Sedan',
+            dailyRate: 45,
+            status: 'AVAILABLE',
+            photos: [],
+          ),
+        ],
+      ),
+    );
+    addTearDown(controller.dispose);
+    await controller.load();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CarsListSection(controller: controller, onSignIn: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pricing'), findsOneWidget);
+    expect(find.byType(VehicleCard), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('narrow stats use a visible 2x2 grid at 1.3x text scale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
+          child: const Scaffold(
+            body: VehicleStatsSection(
+              stats: VehicleStats(
+                total: 13,
+                available: 8,
+                rented: 3,
+                maintenance: 2,
+              ),
+              loading: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final label in ['Total Cars', 'Available', 'Rented', 'Maintenance']) {
+      expect(find.text(label), findsOneWidget);
+      expect(tester.getRect(find.text(label)).right, lessThanOrEqualTo(360));
+    }
+    expect(find.byType(ListView), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('vehicle card renders em dashes for empty values', (
+    tester,
+  ) async {
+    var tapped = false;
+    const vehicle = VehicleListItem(
+      id: 'car-empty',
+      brand: '',
+      model: '',
+      year: 0,
+      registrationNumber: '',
+      categoryName: '',
+      dailyRate: 0,
+      status: '',
+      photos: [],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: VehicleCard(
+            vehicle: vehicle,
+            onTap: () => tapped = true,
+            onView: () {},
+            onEdit: () {},
+            onDelete: () {},
+            canDelete: false,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('—'), findsAtLeastNWidgets(3));
+    await tester.tap(find.byType(VehicleCard));
+    expect(tapped, isTrue);
     expect(tester.takeException(), isNull);
   });
 }
@@ -125,4 +290,19 @@ class _FakeRepository implements HomeFleetRepository {
       ),
     );
   }
+}
+
+class _FakeDetailsRepository implements VehicleDetailsRepository {
+  @override
+  Future<VehicleDetail> fetchVehicleById(String id) async =>
+      VehicleDetail.fromJson({
+        'id': id,
+        'brand': 'Toyota',
+        'model': 'Corolla',
+        'photos': [],
+      });
+
+  @override
+  Future<VehicleDeletionResult> deleteVehicle(String id) async =>
+      const VehicleDeletionResult(archived: false, message: 'Deleted');
 }

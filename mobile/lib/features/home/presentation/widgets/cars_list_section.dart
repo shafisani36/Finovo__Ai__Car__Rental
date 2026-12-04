@@ -8,6 +8,8 @@ import '../../../../app/theme/app_text_theme.dart';
 import '../../../../core/network/api_client.dart';
 import '../../models/vehicle_list_item.dart';
 import '../home_fleet_controller.dart';
+import 'vehicle_card.dart';
+import 'home_layout_breakpoints.dart';
 import 'vehicle_display.dart';
 import '../../../vehicle_details/data/vehicle_details_repository.dart';
 import '../../../vehicle_details/presentation/vehicle_deletion_flow.dart';
@@ -55,10 +57,11 @@ class _CarsListSectionState extends State<CarsListSection> {
 
   void _searchChanged(String value) {
     _searchTimer?.cancel();
-    _searchTimer = Timer(
-      const Duration(milliseconds: 400),
-      () => widget.controller.setSearch(value),
-    );
+    setState(() {});
+    _searchTimer = Timer(const Duration(milliseconds: 400), () {
+      _searchTimer = null;
+      widget.controller.setSearch(value);
+    });
   }
 
   Future<void> _openVehicleDetails(
@@ -85,10 +88,9 @@ class _CarsListSectionState extends State<CarsListSection> {
 
     await widget.controller.load();
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(
-          SnackBar(content: Text(vehicleDeletionSuccessMessage(outcome))),
-        );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(vehicleDeletionSuccessMessage(outcome))),
+    );
   }
 
   Future<void> _deleteListVehicle(VehicleListItem vehicle) async {
@@ -109,10 +111,9 @@ class _CarsListSectionState extends State<CarsListSection> {
         }
         await widget.controller.load();
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(
-              SnackBar(content: Text(vehicleDeletionSuccessMessage(outcome))),
-            );
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(vehicleDeletionSuccessMessage(outcome))),
+        );
       },
       onUnauthorized: () async {
         await widget.onSignIn();
@@ -139,7 +140,8 @@ class _CarsListSectionState extends State<CarsListSection> {
       animation: widget.controller,
       builder: (context, _) {
         final controller = widget.controller;
-        if (_searchController.text != controller.search) {
+        if (_searchTimer == null &&
+            _searchController.text != controller.search) {
           _searchController.value = TextEditingValue(
             text: controller.search,
             selection: TextSelection.collapsed(
@@ -148,54 +150,61 @@ class _CarsListSectionState extends State<CarsListSection> {
           );
         }
 
-        return Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: AppColors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x10000000),
-                blurRadius: 10,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Column(
-            children: [
-              _buildFilters(controller),
-              const SizedBox(height: 10),
-              if (controller.loading && controller.vehicles.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 36),
-                  child: Column(
-                    children: [
-                      CircularProgressIndicator(strokeWidth: 2),
-                      SizedBox(height: 10),
-                      Text('Loading cars...'),
-                    ],
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isNarrow = constraints.maxWidth < homeMobileBreakpoint;
+            return Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.white,
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x10000000),
+                    blurRadius: 10,
+                    offset: Offset(0, 3),
                   ),
-                )
-              else if (controller.error != null)
-                _buildError(controller)
-              else if (controller.vehicles.isEmpty)
-                _buildEmptyState(controller)
-              else ...[
-                if (controller.loading)
-                  const LinearProgressIndicator(minHeight: 2),
-                _buildTable(controller),
-                const SizedBox(height: 8),
-                _buildFooter(controller),
-              ],
-            ],
-          ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  _buildFilters(controller, isNarrow: isNarrow),
+                  const SizedBox(height: 10),
+                  if (controller.loading && controller.vehicles.isEmpty)
+                    _buildLoadingState(isNarrow)
+                  else if (controller.error != null)
+                    _buildError(controller)
+                  else if (controller.vehicles.isEmpty)
+                    _buildEmptyState(controller)
+                  else ...[
+                    if (controller.loading)
+                      const LinearProgressIndicator(minHeight: 2),
+                    if (isNarrow)
+                      _buildCards(controller)
+                    else
+                      _buildTable(controller),
+                    const SizedBox(height: 8),
+                    _buildFooter(controller),
+                  ],
+                ],
+              ),
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildFilters(HomeFleetController controller) {
+  Widget _buildFilters(
+    HomeFleetController controller, {
+    required bool isNarrow,
+  }) {
     final categories = controller.categories;
+    final resetEnabled =
+        controller.hasActiveFilters || (isNarrow && _searchTimer != null);
+    final resetColor = resetEnabled
+        ? AppColors.primary
+        : AppColors.textSecondary;
     return Column(
       children: [
         TextField(
@@ -285,22 +294,121 @@ class _CarsListSectionState extends State<CarsListSection> {
               ),
             ),
             const SizedBox(width: 4),
-            TextButton.icon(
-              onPressed: controller.hasActiveFilters
-                  ? () {
-                      _searchTimer?.cancel();
-                      controller.resetFilters();
-                    }
-                  : null,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                minimumSize: Size.zero,
+            if (isNarrow)
+              TextButton.icon(
+                onPressed: resetEnabled
+                    ? () => _resetFilters(controller)
+                    : null,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  minimumSize: Size.zero,
+                  foregroundColor: AppColors.primary,
+                  disabledForegroundColor: AppColors.textSecondary,
+                ),
+                icon: Icon(Icons.refresh, size: 14, color: resetColor),
+                label: Text(
+                  'Reset',
+                  style: AppTextStyles.subtitle3.copyWith(
+                    fontSize: 10,
+                    color: resetColor,
+                  ),
+                ),
+              )
+            else
+              TextButton.icon(
+                onPressed: controller.hasActiveFilters
+                    ? () => _resetFilters(controller)
+                    : null,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  minimumSize: Size.zero,
+                ),
+                icon: const Icon(Icons.refresh, size: 14),
+                label: const Text('Reset', style: TextStyle(fontSize: 10)),
               ),
-              icon: const Icon(Icons.refresh, size: 14),
-              label: const Text('Reset', style: TextStyle(fontSize: 10)),
-            ),
           ],
         ),
+      ],
+    );
+  }
+
+  void _resetFilters(HomeFleetController controller) {
+    _searchTimer?.cancel();
+    _searchTimer = null;
+    controller.resetFilters();
+  }
+
+  Widget _buildLoadingState(bool isNarrow) {
+    if (!isNarrow) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 36),
+        child: Column(
+          children: [
+            CircularProgressIndicator(strokeWidth: 2),
+            SizedBox(height: 10),
+            Text('Loading cars...'),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      children: [
+        for (var index = 0; index < 3; index++)
+          Container(
+            height: 124,
+            margin: const EdgeInsets.symmetric(vertical: 5),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x12000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 72,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary10,
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 130,
+                        height: 13,
+                        color: AppColors.primary10,
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 165,
+                        height: 10,
+                        color: AppColors.primary10,
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 95,
+                        height: 10,
+                        color: AppColors.primary10,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -384,6 +492,26 @@ class _CarsListSectionState extends State<CarsListSection> {
     );
   }
 
+  Widget _buildCards(HomeFleetController controller) {
+    return Column(
+      children: [
+        for (final vehicle in controller.vehicles)
+          VehicleCard(
+            key: ValueKey('vehicle-card-${vehicle.id}'),
+            vehicle: vehicle,
+            onTap: () => _openVehicleDetails(vehicle),
+            onView: () => _openVehicleDetails(vehicle),
+            onEdit: () => _openVehicleDetails(vehicle, autoEdit: true),
+            onDelete: () => _deleteListVehicle(vehicle),
+            canDelete: apiClient.canDeleteVehicles,
+            isBusy: _deletionFlow.isActive && _busyVehicleId == vehicle.id,
+            isDeleting:
+                _deletionFlow.isDeleting && _busyVehicleId == vehicle.id,
+          ),
+      ],
+    );
+  }
+
   Widget _tableRow({
     required Widget car,
     required List<_TableCell> body,
@@ -430,32 +558,9 @@ class _CarsListSectionState extends State<CarsListSection> {
   }
 
   Widget _carCell(VehicleListItem vehicle) {
-    final imageUrl = vehicle.imageUrl;
     return Row(
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(7),
-          child: Container(
-            width: 45,
-            height: 34,
-            color: AppColors.primary10,
-            child: imageUrl == null
-                ? const Icon(
-                    Icons.directions_car_outlined,
-                    size: 22,
-                    color: AppColors.textSecondary,
-                  )
-                : Image.network(
-                    imageUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Icon(
-                      Icons.directions_car_outlined,
-                      size: 22,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-          ),
-        ),
+        VehicleThumbnail(imageUrl: vehicle.imageUrl, width: 45, height: 34),
         const SizedBox(width: 6),
         Expanded(
           child: Column(
