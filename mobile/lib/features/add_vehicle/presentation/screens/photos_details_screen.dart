@@ -155,15 +155,24 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
       _showMessage('A maximum of 6 vehicle photos can be added.');
       return;
     }
-    widget.draft
-      ..notes = _notesController.text.trim()
-      ..isPublicCatalog = _isPublicCatalog;
+    _saveDraft();
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ReviewPublishScreen(draft: widget.draft),
       ),
     );
+  }
+
+  void _saveDraft() {
+    widget.draft
+      ..notes = _notesController.text.trim()
+      ..isPublicCatalog = _isPublicCatalog;
+  }
+
+  void _goBack() {
+    _saveDraft();
+    Navigator.of(context).pop();
   }
 
   void _showMessage(String message) {
@@ -179,6 +188,8 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
     return AddVehicleScaffold(
       title: 'Photos & Details',
       step: 4,
+      onBack: _goBack,
+      onSystemPop: _saveDraft,
       primaryLabel: draft.isEdit ? 'Review & Save' : 'Review & Publish',
       onPrimary: _continue,
       child: Column(

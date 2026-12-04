@@ -86,11 +86,27 @@ class _PricingScreenState extends State<PricingScreen> {
     );
   }
 
+  void _saveBeforeBack() {
+    widget.draft
+      ..dailyRate = _dailyController.text.trim()
+      ..weeklyRate = _weeklyController.text.trim()
+      ..monthlyRate = _monthlyController.text.trim()
+      ..availableFor = _availableFor.join(',')
+      ..status = _status;
+  }
+
+  void _goBack() {
+    _saveBeforeBack();
+    Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     return AddVehicleScaffold(
       title: 'Pricing & Availability',
       step: 3,
+      onBack: _goBack,
+      onSystemPop: _saveBeforeBack,
       primaryLabel: 'Continue to Photos',
       onPrimary: _onContinue,
       child: Form(

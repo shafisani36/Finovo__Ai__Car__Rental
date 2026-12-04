@@ -188,135 +188,135 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
     final draft = widget.draft;
     final photoBytes = draft.primaryPhotoBytes;
     final photoUrl = draft.primaryPhotoUrl;
-    return PopScope(
+    return AddVehicleScaffold(
+      title: draft.isEdit ? 'Review & Save' : 'Review & Publish',
+      step: 5,
       canPop: !_isSubmitting,
-      child: AddVehicleScaffold(
-        title: draft.isEdit ? 'Review & Save' : 'Review & Publish',
-        step: 5,
-        primaryLabel: _isSubmitting
-            ? (draft.isEdit ? 'Saving...' : 'Publishing...')
-            : (draft.isEdit ? 'Save Changes' : 'Save & Publish Car'),
-        onPrimary: _publish,
-        isSubmitting: _isSubmitting,
-        secondaryLabel: 'Cancel',
-        onSecondary: _cancel,
-        child: Column(
-          children: [
-            FormCard(
-              title: "Live Catalog Preview",
-              subtitle: "Please preview before publishing",
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  color: Color(0xffEDEDEF),
-                ),
-                child: Padding(
-                  padding: const .all(8.0),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: photoBytes != null
-                            ? Image.memory(
-                                photoBytes,
-                                width: 74,
-                                height: 70,
-                                fit: BoxFit.cover,
-                              )
-                            : photoUrl != null
-                            ? Image.network(
-                                photoUrl,
-                                width: 74,
-                                height: 70,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) =>
-                                    const Icon(Icons.broken_image_outlined),
-                              )
-                            : Container(
-                                width: 74,
-                                height: 70,
-                                color: AppColors.primary10,
-                                child: const Icon(
-                                  Icons.directions_car,
-                                  size: 38,
-                                  color: AppColors.gray,
-                                ),
-                              ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${draft.brand ?? ''} ${draft.model} (${draft.year})',
-                              style: AppTextStyles.heading6,
-                            ),
-                            Text(
-                              draft.category?.name ?? '',
-                              style: AppTextStyles.subtitle3,
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              '${_rate(draft.dailyRate)} / day',
-                              style: AppTextStyles.subtitle3.copyWith(
-                                color: AppColors.primary,
+      backButtonEnabled: !_isSubmitting,
+      onBack: () => Navigator.of(context).pop(),
+      primaryLabel: _isSubmitting
+          ? (draft.isEdit ? 'Saving...' : 'Publishing...')
+          : (draft.isEdit ? 'Save Changes' : 'Save & Publish Car'),
+      onPrimary: _publish,
+      isSubmitting: _isSubmitting,
+      secondaryLabel: 'Cancel',
+      onSecondary: _cancel,
+      child: Column(
+        children: [
+          FormCard(
+            title: "Live Catalog Preview",
+            subtitle: "Please preview before publishing",
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                color: Color(0xffEDEDEF),
+              ),
+              child: Padding(
+                padding: const .all(8.0),
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: photoBytes != null
+                          ? Image.memory(
+                              photoBytes,
+                              width: 74,
+                              height: 70,
+                              fit: BoxFit.cover,
+                            )
+                          : photoUrl != null
+                          ? Image.network(
+                              photoUrl,
+                              width: 74,
+                              height: 70,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const Icon(Icons.broken_image_outlined),
+                            )
+                          : Container(
+                              width: 74,
+                              height: 70,
+                              color: AppColors.primary10,
+                              child: const Icon(
+                                Icons.directions_car,
+                                size: 38,
+                                color: AppColors.gray,
                               ),
                             ),
-                          ],
-                        ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${draft.brand ?? ''} ${draft.model} (${draft.year})',
+                            style: AppTextStyles.heading6,
+                          ),
+                          Text(
+                            draft.category?.name ?? '',
+                            style: AppTextStyles.subtitle3,
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            '${_rate(draft.dailyRate)} / day',
+                            style: AppTextStyles.subtitle3.copyWith(
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: 14),
-            FormCard(
-              title: 'Vehicle Summary',
-              subtitle: 'Please verify all specifications',
-              icon: Icons.checklist_outlined,
-              child: Column(
-                children: [
-                  _summaryRow(
-                    'Vehicle',
-                    '${draft.brand ?? ''} ${draft.model} (${draft.year})',
-                  ),
-                  _summaryRow(
-                    'Specs',
-                    '${_transmissionLabel(draft.transmission)} · '
-                        '${_fuelLabel(draft.fuelType)} · ${draft.seats} seats · '
-                        '${draft.doors} doors',
-                  ),
-                  _summaryRow(
-                    'Pricing',
-                    '${_rate(draft.dailyRate)}/day · '
-                        '${_rate(draft.weeklyRate)}/week · '
-                        '${_rate(draft.monthlyRate)}/month',
-                  ),
-                  _summaryRow('Registration', draft.registrationNumber),
-                  _summaryRow('Category', draft.category?.name ?? '—'),
-                  _summaryRow('Color', draft.color.isEmpty ? '—' : draft.color),
-                  _summaryRow('Mileage', draft.mileage),
-                  _summaryRow('Photos', '${draft.totalPhotoCount}'),
-                  _summaryRow(
-                    'Notes',
-                    draft.notes.trim().isEmpty ? '—' : draft.notes.trim(),
-                  ),
-                  _summaryRow('Status', _statusLabel(draft.status)),
-                  _summaryRow(
-                    'Available For',
-                    draft.availableFor.replaceAll(',', ' · '),
-                  ),
-                  _summaryRow(
-                    'Public Catalog',
-                    draft.isPublicCatalog ? 'Shown' : 'Hidden',
-                  ),
-                ],
-              ),
+          ),
+          const SizedBox(height: 14),
+          FormCard(
+            title: 'Vehicle Summary',
+            subtitle: 'Please verify all specifications',
+            icon: Icons.checklist_outlined,
+            child: Column(
+              children: [
+                _summaryRow(
+                  'Vehicle',
+                  '${draft.brand ?? ''} ${draft.model} (${draft.year})',
+                ),
+                _summaryRow(
+                  'Specs',
+                  '${_transmissionLabel(draft.transmission)} · '
+                      '${_fuelLabel(draft.fuelType)} · ${draft.seats} seats · '
+                      '${draft.doors} doors',
+                ),
+                _summaryRow(
+                  'Pricing',
+                  '${_rate(draft.dailyRate)}/day · '
+                      '${_rate(draft.weeklyRate)}/week · '
+                      '${_rate(draft.monthlyRate)}/month',
+                ),
+                _summaryRow('Registration', draft.registrationNumber),
+                _summaryRow('Category', draft.category?.name ?? '—'),
+                _summaryRow('Color', draft.color.isEmpty ? '—' : draft.color),
+                _summaryRow('Mileage', draft.mileage),
+                _summaryRow('Photos', '${draft.totalPhotoCount}'),
+                _summaryRow(
+                  'Notes',
+                  draft.notes.trim().isEmpty ? '—' : draft.notes.trim(),
+                ),
+                _summaryRow('Status', _statusLabel(draft.status)),
+                _summaryRow(
+                  'Available For',
+                  draft.availableFor.replaceAll(',', ' · '),
+                ),
+                _summaryRow(
+                  'Public Catalog',
+                  draft.isPublicCatalog ? 'Shown' : 'Hidden',
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

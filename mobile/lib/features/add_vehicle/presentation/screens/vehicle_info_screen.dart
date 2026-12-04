@@ -33,6 +33,7 @@ class _VehicleInfoScreenState extends State<VehicleInfoScreen> {
   late int _year = widget.draft.year;
   late Future<List<VehicleCategory>> _categories;
   bool _isLoadingCategories = true;
+  bool _confirmingDiscard = false;
 
   @override
   void initState() {
@@ -81,12 +82,12 @@ class _VehicleInfoScreenState extends State<VehicleInfoScreen> {
 
   Future<void> _confirmDiscard() async {
     if (_confirmingDiscard) return;
-    _confirmingDiscard = true;
-    if (!widget.draft.hasUnsavedChanges) {
-      _confirmingDiscard = false;
-      _allowDiscard();
+    if (!_hasEnteredData || widget.draft.discardConfirmed) {
+      Navigator.of(context).pop();
       return;
     }
+
+    _confirmingDiscard = true;
     final discard = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -110,6 +111,15 @@ class _VehicleInfoScreenState extends State<VehicleInfoScreen> {
     }
   }
 
+  bool get _hasEnteredData {
+    if (widget.draft.isEdit) return widget.draft.hasUnsavedChanges;
+    return _brand != null ||
+        widget.draft.category != null ||
+        _modelController.text.trim().isNotEmpty ||
+        _registrationController.text.trim().isNotEmpty ||
+        _year != widget.draft.year;
+  }
+
   void _allowDiscard() {
     widget.draft.discardConfirmed = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -117,22 +127,16 @@ class _VehicleInfoScreenState extends State<VehicleInfoScreen> {
     });
   }
 
-  bool _confirmingDiscard = false;
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<bool>(
       valueListenable: widget.draft.discardPermission,
-      builder: (context, discardAllowed, _) => PopScope(
-        canPop: !widget.draft.isEdit || discardAllowed,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && widget.draft.isEdit && !discardAllowed) {
-            _confirmDiscard();
-          }
-        },
-        child: AddVehicleScaffold(
+      builder: (context, discardAllowed, _) {
+        return AddVehicleScaffold(
           title: 'Vehicle Info',
           step: 1,
+          canPop: !_hasEnteredData || discardAllowed,
+          onBack: _confirmDiscard,
           primaryLabel: _isLoadingCategories
               ? 'Loading categories...'
               : 'Continue to Specifications',
@@ -220,12 +224,12 @@ class _VehicleInfoScreenState extends State<VehicleInfoScreen> {
                     controller: _modelController,
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.next,
-                    onChanged: (_) {
+                    onChanged: (_) => setState(() {
                       if (widget.draft.isEdit) {
                         widget.draft.model = _modelController.text;
                         widget.draft.hasUnsavedChanges = true;
                       }
-                    },
+                    }),
                     validator: (value) {
                       final model = value?.trim() ?? '';
                       if (model.isEmpty) return 'Model is required';
@@ -258,13 +262,13 @@ class _VehicleInfoScreenState extends State<VehicleInfoScreen> {
                     controller: _registrationController,
                     textCapitalization: TextCapitalization.characters,
                     textInputAction: TextInputAction.done,
-                    onChanged: (_) {
+                    onChanged: (_) => setState(() {
                       if (widget.draft.isEdit) {
                         widget.draft.registrationNumber =
                             _registrationController.text;
                         widget.draft.hasUnsavedChanges = true;
                       }
-                    },
+                    }),
                     validator: (value) {
                       final registration = value?.trim() ?? '';
                       if (registration.isEmpty) {
@@ -280,8 +284,8 @@ class _VehicleInfoScreenState extends State<VehicleInfoScreen> {
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

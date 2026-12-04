@@ -18,6 +18,7 @@ class CustomTopNavigation extends StatelessWidget
     required this.title,
     this.showBackButton = false,
     this.onBack,
+    this.backButtonEnabled = true,
     this.actions,
     this.bottom,
     this.centerTitle = false,
@@ -29,6 +30,7 @@ class CustomTopNavigation extends StatelessWidget
   final String title;
   final bool showBackButton;
   final VoidCallback? onBack;
+  final bool backButtonEnabled;
   final List<Widget>? actions;
   final PreferredSizeWidget? bottom;
   final bool centerTitle;
@@ -53,10 +55,13 @@ class CustomTopNavigation extends StatelessWidget
       titleSpacing: showBackButton ? 0 : 16,
       leading: showBackButton
           ? IconButton(
-              onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+              onPressed: backButtonEnabled
+                  ? onBack ?? () => Navigator.of(context).maybePop()
+                  : null,
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
               icon: const Icon(Icons.arrow_back, size: 24),
-              color: AppColors.textPrimary,
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              color: AppColors.white,
+              tooltip: 'Back',
             )
           : Builder(
               builder: (context) => IconButton(

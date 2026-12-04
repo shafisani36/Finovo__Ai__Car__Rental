@@ -57,6 +57,14 @@ class _SpecificationsScreenState extends State<SpecificationsScreen> {
 
   void _onContinue() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    _saveDraft();
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PricingScreen(draft: widget.draft)),
+    );
+  }
+
+  void _saveDraft() {
     widget.draft
       ..transmission = _transmission
       ..fuelType = _fuelType
@@ -64,10 +72,11 @@ class _SpecificationsScreenState extends State<SpecificationsScreen> {
       ..doors = _doors
       ..color = cleanVehicleColor(_colorController.text)
       ..mileage = _mileageController.text.trim();
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => PricingScreen(draft: widget.draft)),
-    );
+  }
+
+  void _goBack() {
+    _saveDraft();
+    Navigator.of(context).pop();
   }
 
   @override
@@ -75,6 +84,8 @@ class _SpecificationsScreenState extends State<SpecificationsScreen> {
     return AddVehicleScaffold(
       title: 'Specifications',
       step: 2,
+      onBack: _goBack,
+      onSystemPop: _saveDraft,
       primaryLabel: 'Continue to Pricing',
       onPrimary: _onContinue,
       child: Form(
