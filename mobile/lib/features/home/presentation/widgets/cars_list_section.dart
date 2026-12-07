@@ -687,13 +687,18 @@ class _CarsListSectionState extends State<CarsListSection> {
               enabled: controller.page > 1 && !controller.loading,
               onPressed: () => controller.setPage(controller.page - 1),
             ),
+            const SizedBox(width: 5),
             for (final value in pages)
-              _PageButton(
-                label: '$value',
-                selected: value == controller.page,
-                enabled: !controller.loading,
-                onPressed: () => controller.setPage(value),
+              Padding(
+                padding: const .symmetric(horizontal: 2),
+                child: _PageButton(
+                  label: '$value',
+                  selected: value == controller.page,
+                  enabled: !controller.loading,
+                  onPressed: () => controller.setPage(value),
+                ),
               ),
+            const SizedBox(width: 5),
             _PageButton(
               icon: Icons.chevron_right,
               tooltip: 'Next page',
