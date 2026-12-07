@@ -171,7 +171,7 @@ class _DrawerItem extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(7),
         child: SizedBox(
-          height: 36,
+          height: 44,
           child: Row(
             children: [
               const SizedBox(width: 10),

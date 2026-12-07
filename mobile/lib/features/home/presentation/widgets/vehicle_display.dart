@@ -94,6 +94,7 @@ class VehicleThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: Container(
@@ -109,6 +110,8 @@ class VehicleThumbnail extends StatelessWidget {
             : Image.network(
                 imageUrl!,
                 fit: BoxFit.cover,
+                cacheWidth: (width * devicePixelRatio).round(),
+                cacheHeight: (height * devicePixelRatio).round(),
                 errorBuilder: (_, _, _) => const Icon(
                   Icons.directions_car_outlined,
                   size: 22,
@@ -125,4 +128,9 @@ String formatVehicleRate(double rate, {bool fixedDecimals = false}) {
   return rate == rate.roundToDouble()
       ? rate.toStringAsFixed(0)
       : rate.toStringAsFixed(2);
+}
+
+String formatVehicleDailyRate(double? rate) {
+  if (rate == null || !rate.isFinite || rate <= 0) return '—';
+  return '\$${formatVehicleRate(rate)} / day';
 }

@@ -473,7 +473,7 @@ class _CarsListSectionState extends State<CarsListSection> {
         _TableCell(
           width: 90,
           child: Text(
-            '\$${formatVehicleRate(vehicle.dailyRate)} / day',
+            formatVehicleDailyRate(vehicle.dailyRate),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
@@ -599,12 +599,13 @@ class _CarsListSectionState extends State<CarsListSection> {
       mainAxisSize: MainAxisSize.min,
       children: [
         SizedBox(
-          width: 40,
-          height: 40,
+          width: 44,
+          height: 44,
           child: IconButton(
             tooltip: 'View car',
             onPressed: isBusy ? null : () => _openVehicleDetails(vehicle),
             padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
             icon: const Icon(
               Icons.visibility_outlined,
               size: 14,
@@ -613,14 +614,15 @@ class _CarsListSectionState extends State<CarsListSection> {
           ),
         ),
         SizedBox(
-          width: 40,
-          height: 40,
+          width: 44,
+          height: 44,
           child: IconButton(
             tooltip: 'Edit car',
             onPressed: isBusy
                 ? null
                 : () => _openVehicleDetails(vehicle, autoEdit: true),
             padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
             icon: const Icon(
               Icons.edit_outlined,
               size: 14,
@@ -681,6 +683,7 @@ class _CarsListSectionState extends State<CarsListSection> {
           children: [
             _PageButton(
               icon: Icons.chevron_left,
+              tooltip: 'Previous page',
               enabled: controller.page > 1 && !controller.loading,
               onPressed: () => controller.setPage(controller.page - 1),
             ),
@@ -693,6 +696,7 @@ class _CarsListSectionState extends State<CarsListSection> {
               ),
             _PageButton(
               icon: Icons.chevron_right,
+              tooltip: 'Next page',
               enabled:
                   controller.page < controller.totalPages &&
                   !controller.loading,
@@ -776,6 +780,7 @@ class _PageButton extends StatelessWidget {
   const _PageButton({
     this.icon,
     this.label,
+    this.tooltip,
     this.selected = false,
     required this.enabled,
     required this.onPressed,
@@ -783,21 +788,23 @@ class _PageButton extends StatelessWidget {
 
   final IconData? icon;
   final String? label;
+  final String? tooltip;
   final bool selected;
   final bool enabled;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 2),
+    padding: EdgeInsets.zero,
     child: SizedBox(
-      width: 28,
-      height: 28,
+      width: 44,
+      height: 44,
       child: TextButton(
         onPressed: enabled ? onPressed : null,
         style: TextButton.styleFrom(
           padding: EdgeInsets.zero,
-          minimumSize: Size.zero,
+          minimumSize: const Size(44, 44),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           foregroundColor: selected ? AppColors.white : AppColors.primary,
           backgroundColor: selected ? AppColors.primary : AppColors.white,
           shape: RoundedRectangleBorder(
@@ -812,7 +819,7 @@ class _PageButton extends StatelessWidget {
                 label ?? '',
                 style: AppTextStyles.subtitle3.copyWith(fontSize: 10),
               )
-            : Icon(icon, size: 15),
+            : Tooltip(message: tooltip ?? '', child: Icon(icon, size: 15)),
       ),
     ),
   );

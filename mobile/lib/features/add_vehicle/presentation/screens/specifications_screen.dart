@@ -237,7 +237,7 @@ class _Counter extends StatelessWidget {
       children: [
         AppFieldLabel(label, required: true),
         Container(
-          height: 40,
+          height: 48,
           decoration: BoxDecoration(
             color: AppColors.background,
             borderRadius: BorderRadius.circular(8),
@@ -247,15 +247,23 @@ class _Counter extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               IconButton(
+                tooltip: 'Decrease $label',
                 onPressed: value > minimum ? () => onChanged(value - 1) : null,
                 icon: const Icon(Icons.remove, size: 16),
-                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
               ),
               Text('$value'),
               IconButton(
+                tooltip: 'Increase $label',
                 onPressed: value < maximum ? () => onChanged(value + 1) : null,
                 icon: const Icon(Icons.add, size: 16),
-                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
               ),
             ],
           ),

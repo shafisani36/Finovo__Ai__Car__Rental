@@ -65,6 +65,7 @@ class CustomTopNavigation extends StatelessWidget
             )
           : Builder(
               builder: (context) => IconButton(
+                tooltip: 'Open navigation menu',
                 onPressed: () {
                   Scaffold.of(context).openDrawer();
                 },

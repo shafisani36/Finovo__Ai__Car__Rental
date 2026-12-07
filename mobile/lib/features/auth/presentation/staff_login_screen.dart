@@ -124,6 +124,9 @@ class _StaffLoginScreenState extends State<StaffLoginScreen> {
                     keyboardType: .visiblePassword,
                     textInputAction: .done,
                     suffix: IconButton(
+                      tooltip: _obscurePassword
+                          ? 'Show password'
+                          : 'Hide password',
                       onPressed: () =>
                           setState(() => _obscurePassword = !_obscurePassword),
                       icon: Icon(

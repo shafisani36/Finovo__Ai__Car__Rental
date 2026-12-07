@@ -90,9 +90,7 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
         }
         final mimeType = vehiclePhotoMimeType(bytes);
         if (mimeType == null) {
-          _showMessage(
-            '${image.name} is not a valid PNG, JPG, or WEBP image.',
-          );
+          _showMessage('${image.name} is not a valid PNG, JPG, or WEBP image.');
           return;
         }
         totalBytes += bytes.length;
@@ -287,10 +285,11 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
                               top: 2,
                               right: 2,
                               child: IconButton(
+                                tooltip: 'Remove photo ${index + 1}',
                                 onPressed: () => _removePhoto(index),
                                 constraints: const BoxConstraints.tightFor(
-                                  width: 28,
-                                  height: 28,
+                                  width: 44,
+                                  height: 44,
                                 ),
                                 padding: EdgeInsets.zero,
                                 style: IconButton.styleFrom(

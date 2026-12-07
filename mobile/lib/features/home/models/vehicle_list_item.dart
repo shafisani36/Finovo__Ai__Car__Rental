@@ -18,7 +18,7 @@ class VehicleListItem {
   final int year;
   final String registrationNumber;
   final String categoryName;
-  final double dailyRate;
+  final double? dailyRate;
   final String status;
   final List<VehiclePhotoItem> photos;
   final String? primaryImageUrl;
@@ -103,9 +103,9 @@ int _intValue(Object? value) {
   return int.tryParse('$value') ?? 0;
 }
 
-double _doubleValue(Object? value) {
-  if (value is num) return value.toDouble();
-  return double.tryParse('$value') ?? 0;
+double? _doubleValue(Object? value) {
+  final parsed = value is num ? value.toDouble() : double.tryParse('$value');
+  return parsed != null && parsed.isFinite && parsed > 0 ? parsed : null;
 }
 
 class VehiclePagination {

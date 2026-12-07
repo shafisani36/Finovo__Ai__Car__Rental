@@ -8,12 +8,40 @@ import 'package:rental_car/features/home/models/vehicle_stats.dart';
 import 'package:rental_car/features/home/presentation/home_fleet_controller.dart';
 import 'package:rental_car/features/home/presentation/widgets/cars_list_section.dart';
 import 'package:rental_car/features/home/presentation/widgets/vehicle_card.dart';
+import 'package:rental_car/features/home/presentation/widgets/vehicle_display.dart';
 import 'package:rental_car/features/home/presentation/widgets/vehicle_stats_section.dart';
 import 'package:rental_car/features/vehicle_details/data/vehicle_details_repository.dart';
 import 'package:rental_car/features/vehicle_details/models/vehicle_detail.dart';
 import 'package:rental_car/features/vehicle_details/presentation/screens/vehicle_details_screen.dart';
 
 void main() {
+  testWidgets('vehicle thumbnails cache at device-pixel dimensions', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: VehicleThumbnail(
+            imageUrl: 'https://example.test/car.jpg',
+            width: 72,
+            height: 56,
+          ),
+        ),
+      ),
+    );
+
+    final image = tester.widget<Image>(find.byType(Image));
+    expect(
+      image.image,
+      isA<ResizeImage>()
+          .having((provider) => provider.width, 'cache width', 144)
+          .having((provider) => provider.height, 'cache height', 112),
+    );
+  });
+
   test('filters reset pagination and reset clears every filter', () async {
     final repository = _FakeRepository();
     final controller = HomeFleetController(repository: repository);
@@ -293,7 +321,8 @@ void main() {
       ),
     );
 
-    expect(find.text('—'), findsAtLeastNWidgets(3));
+    expect(find.text('—'), findsAtLeastNWidgets(4));
+    expect(find.text('\$0 / day'), findsNothing);
     await tester.tap(find.byType(VehicleCard));
     expect(tapped, isTrue);
     expect(tester.takeException(), isNull);

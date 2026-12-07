@@ -143,7 +143,7 @@ class VehicleCard extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                '\$${formatVehicleRate(vehicle.dailyRate)} / day',
+                                formatVehicleDailyRate(vehicle.dailyRate),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTextStyles.subtitle3.copyWith(

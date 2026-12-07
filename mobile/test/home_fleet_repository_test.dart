@@ -72,6 +72,25 @@ void main() {
     });
   });
 
+  test('invalid list rates remain null instead of becoming zero', () {
+    for (final rate in [
+      null,
+      'not-a-rate',
+      'NaN',
+      double.infinity,
+      0,
+      -1,
+    ]) {
+      expect(
+        VehicleListItem.fromJson({'dailyRate': rate}).dailyRate,
+        isNull,
+        reason: 'dailyRate=$rate',
+      );
+    }
+
+    expect(VehicleListItem.fromJson({'dailyRate': '45.50'}).dailyRate, 45.5);
+  });
+
   test('release image resolution rejects HTTP while debug accepts LAN URLs', () {
     final client = ApiClient(
       client: _MockClient([]),
