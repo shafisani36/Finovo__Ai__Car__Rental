@@ -20,10 +20,10 @@ the development machine's LAN address. Production builds require an HTTPS URL.
 The backend and database must be running and seeded with vehicle categories.
 
 Adding a car first requires signing in with an `ADMIN`, `SUPER_ADMIN`, or
-`FLEET_MANAGER` account. The access token and backend-issued session cookies are
-kept in memory only; the user must sign in again after closing the app or when
-the backend session expires. The server remains authoritative for role access
-and field validation.
+`FLEET_MANAGER` account. The access token is kept in memory, while backend-issued
+session cookies are persisted in secure storage and restored when the app starts.
+If the backend session expires, the user must sign in again. The server remains
+authoritative for role access and field validation.
 
 The photo endpoint accepts JSON containing base64 data URLs rather than
 multipart requests. The app selects 4–6 PNG, JPG, or WEBP photos, then uploads

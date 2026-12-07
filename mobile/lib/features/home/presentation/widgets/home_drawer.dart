@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:rental_car/core/network/api_client.dart' as network;
 import 'package:rental_car/core/widgets/custom_confirmation_dialog.dart';
 import 'package:rental_car/features/auth/data/auth_repository.dart';
@@ -47,9 +48,15 @@ class _HomeDrawerState extends State<HomeDrawer> {
 
     try {
       await AuthRepository(client: widget.client).signOut();
-    } catch (error, stackTrace) {
-      debugPrint('Remote sign-out failed; local session was cleared: $error');
-      debugPrintStack(stackTrace: stackTrace);
+    } catch (error) {
+      if (kDebugMode) {
+        final category = error is network.ApiException
+            ? 'http_${error.statusCode ?? 'error'}'
+            : 'network_error';
+        debugPrint(
+          'Remote sign-out failed ($category); local session was cleared.',
+        );
+      }
     }
 
     if (!navigator.mounted) return;

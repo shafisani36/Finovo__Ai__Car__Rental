@@ -10,6 +10,7 @@ class AuthRepository {
   Future<void> signOut() => _client.logout();
 
   Future<void> signIn({required String email, required String password}) async {
+    final generation = _client.beginSignIn();
     final payload = await _client.post('/auth/login', {
       'email': email.trim(),
       'password': password,
@@ -23,7 +24,9 @@ class AuthRepository {
       );
     }
 
-    _client.setAccessToken(token);
+    if (!_client.setAccessToken(token, generation: generation)) {
+      throw const ApiException('This sign-in attempt was superseded.');
+    }
     final rawRoles = user['roles'];
     final roles = rawRoles is List
         ? rawRoles.whereType<String>().toSet()
@@ -35,6 +38,6 @@ class AuthRepository {
         statusCode: 403,
       );
     }
-    await _client.persistSession();
+    await _client.persistSession(generation: generation);
   }
 }

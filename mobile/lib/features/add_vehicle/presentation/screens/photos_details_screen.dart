@@ -7,6 +7,7 @@ import 'package:rental_car/core/widgets/custom_button.dart';
 import 'package:rental_car/features/add_vehicle/data/add_vehicle_repository.dart';
 import 'package:rental_car/features/add_vehicle/models/add_vehicle_draft.dart';
 import 'package:rental_car/features/add_vehicle/presentation/widgets/form_card.dart';
+import 'package:rental_car/features/add_vehicle/presentation/vehicle_photo_validation.dart';
 
 import '../widgets/add_vehicle_scaffold.dart';
 import 'review_publish_screen.dart';
@@ -66,23 +67,35 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
         (total, photo) => total + photo.bytes.length,
       );
       for (final image in selected) {
-        final mimeType = _mimeType(image.name);
-        if (mimeType == null) {
-          if (!mounted) return;
-          _showMessage('Choose PNG, JPG, or WEBP images only.');
+        final fileLength = await image.length();
+        if (!mounted) return;
+        if (fileLength > _maxPhotoBytes) {
+          _showMessage('${image.name} exceeds the 10 MB limit.');
           return;
         }
+        if (totalBytes + fileLength > _maxUploadBytes) {
+          _showMessage('Selected photos exceed the upload size limit.');
+          return;
+        }
+
         final bytes = await image.readAsBytes();
         if (!mounted) return;
         if (bytes.length > _maxPhotoBytes) {
           _showMessage('${image.name} exceeds the 10 MB limit.');
           return;
         }
-        totalBytes += bytes.length;
-        if (totalBytes > _maxUploadBytes) {
+        if (totalBytes + bytes.length > _maxUploadBytes) {
           _showMessage('Selected photos exceed the upload size limit.');
           return;
         }
+        final mimeType = vehiclePhotoMimeType(bytes);
+        if (mimeType == null) {
+          _showMessage(
+            '${image.name} is not a valid PNG, JPG, or WEBP image.',
+          );
+          return;
+        }
+        totalBytes += bytes.length;
         additions.add(
           PickedVehiclePhoto(
             bytes: bytes,
@@ -104,19 +117,11 @@ class _PhotosDetailsScreenState extends State<PhotosDetailsScreen> {
           widget.draft.hasUnsavedChanges = true;
         }
       });
-    } catch (error) {
-      if (mounted) _showMessage('Could not read the selected photos: $error');
+    } catch (_) {
+      if (mounted) {
+        _showMessage('Could not read the selected photos. Please try again.');
+      }
     }
-  }
-
-  String? _mimeType(String name) {
-    final extension = name.split('.').last.toLowerCase();
-    return switch (extension) {
-      'jpg' || 'jpeg' => 'image/jpeg',
-      'png' => 'image/png',
-      'webp' => 'image/webp',
-      _ => null,
-    };
   }
 
   void _removePhoto(int index) {

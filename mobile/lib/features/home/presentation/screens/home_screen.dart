@@ -31,11 +31,13 @@ class _HomeScreenState extends State<HomeScreen> {
   late final HomeFleetController _controller = HomeFleetController(
     repository: widget.repository ?? ApiHomeFleetRepository(client: _apiClient),
   );
+  late int _lastSessionGeneration;
   bool _loginRouteOpen = false;
 
   @override
   void initState() {
     super.initState();
+    _lastSessionGeneration = _apiClient.sessionGeneration;
     _controller.addListener(_handleControllerChange);
     if (_apiClient.hasSession) unawaited(_controller.load());
   }
@@ -50,11 +52,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _handleControllerChange() {
     if (!_controller.requiresSignIn || _loginRouteOpen) return;
+    _lastSessionGeneration = _apiClient.sessionGeneration;
+    _controller.clearAccountState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _controller.requiresSignIn && !_loginRouteOpen) {
+      if (mounted && !_loginRouteOpen) {
         unawaited(_openSignIn());
       }
     });
+  }
+
+  void _clearAccountStateIfSessionChanged() {
+    final generation = _apiClient.sessionGeneration;
+    if (generation == _lastSessionGeneration) return;
+    _lastSessionGeneration = generation;
+    _controller.clearAccountState();
   }
 
   Future<void> _openAddCar() async {
@@ -69,6 +80,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (!mounted) return;
+    _clearAccountStateIfSessionChanged();
     if (result == true && _apiClient.hasSession) {
       await _controller.load();
     }
@@ -84,8 +96,11 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (_) => const StaffLoginScreen(continueToAddVehicle: false),
         ),
       );
-      if (mounted && result == true && _apiClient.hasSession) {
-        await _controller.load();
+      if (mounted) {
+        _clearAccountStateIfSessionChanged();
+        if (result == true && _apiClient.hasSession) {
+          await _controller.load();
+        }
       }
     } finally {
       _loginRouteOpen = false;
@@ -101,6 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _navigateToSignInAfterSignOut() {
+    _clearAccountStateIfSessionChanged();
     final navigator = Navigator.of(context);
     navigator.pushAndRemoveUntil<void>(
       CupertinoPageRoute<void>(

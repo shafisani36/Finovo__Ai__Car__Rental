@@ -64,27 +64,52 @@ class ApiClient {
   final Map<String, String> _cookies = {};
   String? _accessToken;
   Future<void>? _refreshFuture;
+  int? _refreshGeneration;
+  int _sessionGeneration = 0;
+  Future<void> _storageQueue = Future<void>.value();
   static const _cookiesKey = 'finovo_session_cookies';
 
-  Future<void> persistSession() async {
+  int get sessionGeneration => _sessionGeneration;
+
+  bool isCurrentSessionGeneration(int generation) =>
+      generation == _sessionGeneration;
+
+  int beginSignIn() {
+    _sessionGeneration++;
+    _accessToken = null;
+    _cookies.clear();
+    return _sessionGeneration;
+  }
+
+  Future<void> persistSession({int? generation}) async {
+    final expectedGeneration = generation ?? _sessionGeneration;
+    final serializedCookies = jsonEncode(_cookies);
     try {
-      await _sessionStorage.write(_cookiesKey, jsonEncode(_cookies));
-    } catch (_) {
-      // Storage is a convenience; a failed write must not break the request.
+      await _withStorage(() async {
+        if (expectedGeneration != _sessionGeneration) return;
+        await _sessionStorage.write(_cookiesKey, serializedCookies);
+      });
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('Could not persist session cookies: $error');
+      }
     }
   }
 
   Future<bool> restoreSession() async {
-    final saved = await _sessionStorage.read(_cookiesKey);
+    final generation = _sessionGeneration;
+    final saved = await _withStorage(() => _sessionStorage.read(_cookiesKey));
+    if (generation != _sessionGeneration) return false;
     if (saved == null || saved.isEmpty) return false;
     try {
       final decoded = jsonDecode(saved);
       if (decoded is! Map) return false;
+      if (generation != _sessionGeneration) return false;
       _cookies
         ..clear()
         ..addAll(decoded.map((k, v) => MapEntry('$k', '$v')));
-      await _refreshAccessToken();
-      return hasSession;
+      await _refreshAccessToken(generation: generation);
+      return generation == _sessionGeneration && hasSession;
     } on ApiException {
       return false;
     }
@@ -92,8 +117,10 @@ class ApiClient {
 
   bool get hasSession => _accessToken != null;
 
-  void setAccessToken(String token) {
+  bool setAccessToken(String token, {int? generation}) {
+    if (generation != null && generation != _sessionGeneration) return false;
     _accessToken = token;
+    return true;
   }
 
   Future<Map<String, dynamic>> get(
@@ -140,23 +167,37 @@ class ApiClient {
     Map<String, String>? queryParameters,
     bool refreshOnUnauthorized = true,
   }) async {
+    final generation = _sessionGeneration;
     var response = await _send(
       method,
       path,
       body,
       queryParameters: queryParameters,
     );
+    if (generation != _sessionGeneration) {
+      throw const ApiException('The session changed while the request was in progress.');
+    }
     if (response.statusCode == 401 &&
         refreshOnUnauthorized &&
         _accessToken != null &&
         path != '/auth/login') {
-      await _refreshAccessToken();
+      await _refreshAccessToken(generation: generation);
+      if (generation != _sessionGeneration) {
+        throw const ApiException(
+          'The session changed while the request was in progress.',
+        );
+      }
       response = await _send(
         method,
         path,
         body,
         queryParameters: queryParameters,
       );
+      if (generation != _sessionGeneration) {
+        throw const ApiException(
+          'The session changed while the request was in progress.',
+        );
+      }
     }
     return _decodeResponse(response);
   }
@@ -167,6 +208,7 @@ class ApiClient {
     Map<String, Object?>? body, {
     Map<String, String>? queryParameters,
   }) async {
+    final generation = _sessionGeneration;
     final request =
         http.Request(method, _resolve(path, queryParameters: queryParameters))
           ..headers['Accept'] = 'application/json'
@@ -191,7 +233,9 @@ class ApiClient {
       final response = await http.Response.fromStream(
         await _httpClient.send(request),
       ).timeout(const Duration(seconds: 90));
-      _rememberCookies(response.headers['set-cookie']);
+      if (generation == _sessionGeneration) {
+        _rememberCookies(response.headers['set-cookie']);
+      }
       return response;
     } on TimeoutException {
       throw const ApiException(
@@ -266,18 +310,25 @@ class ApiClient {
     }
   }
 
-  Future<void> _refreshAccessToken() {
+  Future<void> _refreshAccessToken({required int generation}) {
+    if (generation != _sessionGeneration) return Future<void>.value();
     final pendingRefresh = _refreshFuture;
-    if (pendingRefresh != null) return pendingRefresh;
+    if (pendingRefresh != null && _refreshGeneration == generation) {
+      return pendingRefresh;
+    }
 
-    final refresh = _performRefresh();
+    final refresh = _performRefresh(generation);
     _refreshFuture = refresh;
+    _refreshGeneration = generation;
     return refresh.whenComplete(() {
-      if (identical(_refreshFuture, refresh)) _refreshFuture = null;
+      if (identical(_refreshFuture, refresh)) {
+        _refreshFuture = null;
+        _refreshGeneration = null;
+      }
     });
   }
 
-  Future<void> _performRefresh() async {
+  Future<void> _performRefresh(int generation) async {
     try {
       final response = await _send('POST', '/auth/refresh', const {});
       final payload = _decodeResponse(response);
@@ -287,11 +338,12 @@ class ApiClient {
           'The server did not return a refreshed token.',
         );
       }
+      if (generation != _sessionGeneration) return;
       _accessToken = token;
-      await persistSession();
+      await persistSession(generation: generation);
     } on ApiException catch (error) {
       if (error.statusCode == 401 || error.statusCode == 403) {
-        await clearSession();
+        await _clearSessionForGeneration(generation);
         throw const ApiException(
           'Your staff session has expired. Please sign in again.',
           statusCode: 401,
@@ -302,6 +354,7 @@ class ApiClient {
   }
 
   Future<void> logout() async {
+    final generation = ++_sessionGeneration;
     try {
       if (_accessToken != null) {
         await _request(
@@ -312,14 +365,42 @@ class ApiClient {
         );
       }
     } finally {
-      await clearSession();
+      await _clearSessionForGeneration(
+        generation,
+        incrementGeneration: false,
+      );
     }
   }
 
-  Future<void> clearSession() async {
+  Future<void> clearSession() =>
+      _clearSessionForGeneration(_sessionGeneration);
+
+  Future<void> _clearSessionForGeneration(
+    int generation, {
+    bool incrementGeneration = true,
+  }) async {
+    if (generation != _sessionGeneration) return;
+    final storageGeneration = incrementGeneration
+        ? ++_sessionGeneration
+        : generation;
     _accessToken = null;
     _cookies.clear();
-    await _sessionStorage.delete(_cookiesKey);
+    await _withStorage(() async {
+      if (storageGeneration != _sessionGeneration) return;
+      await _sessionStorage.delete(_cookiesKey);
+    });
+  }
+
+  Future<T> _withStorage<T>(Future<T> Function() operation) {
+    final completer = Completer<T>();
+    _storageQueue = _storageQueue.then((_) async {
+      try {
+        completer.complete(await operation());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
   }
 }
 

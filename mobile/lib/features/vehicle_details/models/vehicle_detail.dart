@@ -131,8 +131,13 @@ class VehicleDetailPhoto {
     String? Function(String?)? resolveImageUrl,
   }) {
     final rawUrl = _optionalString(json['url']);
+    final resolvedUrl = rawUrl == null
+        ? null
+        : resolveImageUrl == null
+        ? rawUrl
+        : resolveImageUrl(rawUrl);
     return VehicleDetailPhoto(
-      url: rawUrl == null ? '' : resolveImageUrl?.call(rawUrl) ?? rawUrl,
+      url: resolvedUrl ?? '',
       order: _intValue(json['order']) ?? 0,
       isPrimary: json['isPrimary'] == true,
       caption: _optionalString(json['caption']) ?? '',

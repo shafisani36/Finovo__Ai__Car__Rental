@@ -91,7 +91,7 @@ String? _resolvedUrl(
   String? Function(String?)? resolveImageUrl,
 ) {
   if (value is! String || value.isEmpty) return null;
-  return resolveImageUrl?.call(value) ?? value;
+  return resolveImageUrl == null ? value : resolveImageUrl(value);
 }
 
 String _stringValue(Object? value, {String fallback = ''}) =>

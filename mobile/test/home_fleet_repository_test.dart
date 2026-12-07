@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:rental_car/core/network/api_client.dart';
 import 'package:rental_car/features/home/data/home_fleet_repository.dart';
+import 'package:rental_car/features/home/models/vehicle_list_item.dart';
+import 'package:rental_car/features/vehicle_details/models/vehicle_detail.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -68,6 +70,50 @@ void main() {
       'category': 'sedan',
       'status': 'AVAILABLE',
     });
+  });
+
+  test('release image resolution rejects HTTP while debug accepts LAN URLs', () {
+    final client = ApiClient(
+      client: _MockClient([]),
+      baseUri: Uri.parse('https://api.example.test/api/v1'),
+    );
+    const insecureUrl = 'http://192.168.10.20/uploads/car.jpg';
+
+    expect(
+      resolveVehicleImageUrl(client, insecureUrl, isRelease: true),
+      isNull,
+    );
+    expect(
+      resolveVehicleImageUrl(client, insecureUrl, isRelease: false),
+      insecureUrl,
+    );
+    expect(
+      resolveVehicleImageUrl(
+        client,
+        'https://cdn.example.test/car.jpg',
+        isRelease: true,
+      ),
+      'https://cdn.example.test/car.jpg',
+    );
+
+    String? resolveInRelease(String? value) =>
+        resolveVehicleImageUrl(client, value, isRelease: true);
+    final listItem = VehicleListItem.fromJson({
+      'id': 'car-1',
+      'photos': [
+        {'url': insecureUrl, 'isPrimary': true},
+      ],
+      'primaryImageUrl': insecureUrl,
+    }, resolveImageUrl: resolveInRelease);
+    final detail = VehicleDetail.fromJson({
+      'id': 'car-1',
+      'photos': [
+        {'url': insecureUrl, 'isPrimary': true},
+      ],
+    }, resolveImageUrl: resolveInRelease);
+
+    expect(listItem.imageUrl, isNull);
+    expect(detail.photos, isEmpty);
   });
 
   test('accepts absent or null photos and an empty vehicle list', () async {

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../add_vehicle/data/add_vehicle_repository.dart';
 import '../models/vehicle_list_item.dart';
@@ -61,9 +63,18 @@ class ApiHomeFleetRepository implements HomeFleetRepository {
       _categoryRepository.getCategories();
 }
 
-String? resolveVehicleImageUrl(ApiClient client, String? value) {
+String? resolveVehicleImageUrl(
+  ApiClient client,
+  String? value, {
+  bool isRelease = kReleaseMode,
+}) {
   if (value == null || value.isEmpty) return null;
   final uri = Uri.tryParse(value);
-  if (uri != null && uri.hasScheme) return uri.toString();
-  return client.serverOrigin.resolve(value).toString();
+  final resolved = uri != null && uri.hasScheme
+      ? uri
+      : client.serverOrigin.resolve(value);
+  if (resolved.scheme != 'https' && (isRelease || resolved.scheme != 'http')) {
+    return null;
+  }
+  return resolved.toString();
 }

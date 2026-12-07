@@ -115,6 +115,24 @@ class HomeFleetController extends ChangeNotifier {
     await load();
   }
 
+  void clearAccountState() {
+    _requestId++;
+    _correctEmptyPageAfterLoad = false;
+    _archivedVehicles.clear();
+    loading = false;
+    error = null;
+    stats = null;
+    vehicles = const [];
+    categories = const [];
+    page = 1;
+    total = 0;
+    totalPages = 0;
+    search = '';
+    categoryId = null;
+    status = null;
+    notifyListeners();
+  }
+
   void excludeArchivedVehicle(VehicleListItem vehicle) {
     _archivedVehicles[vehicle.id] = _ArchivedVehicleRecord(
       vehicle: vehicle,

@@ -46,6 +46,52 @@ void main() {
     expect(repository.lastStatus, isNull);
   });
 
+  test('clearing account state removes cached fleet data and filters', () {
+    final controller = HomeFleetController(repository: _FakeRepository());
+    addTearDown(controller.dispose);
+    controller
+      ..stats = const VehicleStats(
+        total: 1,
+        available: 1,
+        rented: 0,
+        maintenance: 0,
+      )
+      ..vehicles = const [
+        VehicleListItem(
+          id: 'car-1',
+          brand: 'Toyota',
+          model: 'Corolla',
+          year: 2024,
+          registrationNumber: 'ABC-1234',
+          categoryName: 'Sedan',
+          dailyRate: 45,
+          status: 'AVAILABLE',
+          photos: [],
+        ),
+      ]
+      ..categories = const [
+        VehicleCategory(id: 'sedan', name: 'Sedan', slug: 'sedan'),
+      ]
+      ..page = 3
+      ..total = 15
+      ..totalPages = 3
+      ..search = 'Toyota'
+      ..categoryId = 'sedan'
+      ..status = 'AVAILABLE';
+
+    controller.clearAccountState();
+
+    expect(controller.vehicles, isEmpty);
+    expect(controller.stats, isNull);
+    expect(controller.categories, isEmpty);
+    expect(controller.page, 1);
+    expect(controller.total, 0);
+    expect(controller.totalPages, 0);
+    expect(controller.search, isEmpty);
+    expect(controller.categoryId, isNull);
+    expect(controller.status, isNull);
+  });
+
   test('pagination window stays bounded for a large page count', () {
     expect(paginationWindow(1, 25), [1, 2, 3, 4, 5]);
     expect(paginationWindow(12, 25), [10, 11, 12, 13, 14]);
