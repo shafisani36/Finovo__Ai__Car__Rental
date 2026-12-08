@@ -109,7 +109,7 @@ void main() {
 
     expect(deletion.deleteCalls, 1);
     expect(fleet.vehicleCalls, greaterThanOrEqualTo(4));
-    expect(fleet.metricsCalls, 3);
+    expect(fleet.metricsCalls, 2);
     expect(controller.page, 1);
     expect(controller.vehicles, hasLength(5));
     expect(

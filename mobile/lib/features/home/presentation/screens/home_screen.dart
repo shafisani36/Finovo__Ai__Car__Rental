@@ -110,7 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _refresh() async {
     if (_apiClient.hasSession) {
-      await _controller.load();
+      await _controller.refresh();
     } else {
       await _openSignIn();
     }

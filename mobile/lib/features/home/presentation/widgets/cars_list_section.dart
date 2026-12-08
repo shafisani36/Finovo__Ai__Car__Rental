@@ -117,11 +117,6 @@ class _CarsListSectionState extends State<CarsListSection> {
       },
       onUnauthorized: () async {
         await widget.onSignIn();
-        if (!mounted) return;
-        if (apiClient.hasSession) {
-          await widget.controller.load();
-          if (!mounted) return;
-        }
       },
       onChanged: () {
         if (!mounted) return;

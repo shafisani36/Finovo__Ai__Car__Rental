@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rental_car/app/theme/app_colors.dart';
@@ -73,6 +75,128 @@ void main() {
     expect(repository.lastCategoryId, isNull);
     expect(repository.lastStatus, isNull);
   });
+
+  test('search, filters, and pages request only vehicles', () async {
+    final repository = _FakeRepository();
+    final controller = HomeFleetController(repository: repository);
+    addTearDown(controller.dispose);
+    await controller.load();
+    repository.resetCalls();
+
+    await controller.setSearch('Toyota');
+    expect(repository.vehicleCalls, 1);
+    expect(repository.statsCalls, 0);
+    expect(repository.categoryCalls, 0);
+
+    repository.resetCalls();
+    await controller.setCategory('sedan');
+    expect(repository.vehicleCalls, 1);
+    expect(repository.statsCalls, 0);
+    expect(repository.categoryCalls, 0);
+
+    repository.resetCalls();
+    await controller.setPage(2);
+    expect(repository.vehicleCalls, 1);
+    expect(repository.statsCalls, 0);
+    expect(repository.categoryCalls, 0);
+  });
+
+  test(
+    'refresh loads all uncached resources, then reuses categories',
+    () async {
+      final repository = _FakeRepository();
+      final controller = HomeFleetController(repository: repository);
+      addTearDown(controller.dispose);
+
+      await controller.refresh();
+      expect(repository.vehicleCalls, 1);
+      expect(repository.statsCalls, 1);
+      expect(repository.categoryCalls, 1);
+
+      repository.resetCalls();
+      await controller.refresh();
+      expect(repository.vehicleCalls, 1);
+      expect(repository.statsCalls, 1);
+      expect(repository.categoryCalls, 0);
+    },
+  );
+
+  test('session change clears category cache for the next load', () async {
+    final repository = _FakeRepository();
+    final controller = HomeFleetController(repository: repository);
+    addTearDown(controller.dispose);
+
+    await controller.load();
+    expect(repository.categoryCalls, 1);
+    controller.clearAccountState();
+    repository.resetCalls();
+
+    await controller.load();
+    expect(repository.vehicleCalls, 1);
+    expect(repository.statsCalls, 1);
+    expect(repository.categoryCalls, 1);
+  });
+
+  test(
+    'stale vehicle-page responses cannot overwrite a newer search',
+    () async {
+      final repository = _StaleSearchRepository();
+      final controller = HomeFleetController(repository: repository);
+      addTearDown(controller.dispose);
+      await controller.load();
+
+      final staleLoad = controller.setSearch('slow');
+      final latestLoad = controller.setSearch('latest');
+      await latestLoad;
+      repository.slowPage.complete(_pageFor('stale-car'));
+      await staleLoad;
+
+      expect(controller.vehicles.single.id, 'latest-car');
+      expect(controller.search, 'latest');
+    },
+  );
+
+  test(
+    'stats and category failures do not hide vehicles and categories retry',
+    () async {
+      final repository =
+          _FakeRepository(
+              vehicles: const [
+                VehicleListItem(
+                  id: 'car-1',
+                  brand: 'Toyota',
+                  model: 'Corolla',
+                  year: 2024,
+                  registrationNumber: 'ABC-1234',
+                  categoryName: 'Sedan',
+                  dailyRate: 45,
+                  status: 'AVAILABLE',
+                  photos: [],
+                ),
+              ],
+            )
+            ..failStats = true
+            ..failCategories = true;
+      final controller = HomeFleetController(repository: repository);
+      addTearDown(controller.dispose);
+
+      await controller.load();
+      expect(controller.vehicles, isNotEmpty);
+      expect(controller.error, isNull);
+      expect(controller.statsError, isNotNull);
+      expect(controller.categoriesError, isNotNull);
+
+      repository
+        ..failStats = false
+        ..failCategories = false
+        ..resetCalls();
+      await controller.setSearch('retry-categories');
+      expect(repository.categoryCalls, 1);
+      expect(repository.statsCalls, 0);
+      expect(controller.categoriesError, isNull);
+      expect(controller.vehicles, isNotEmpty);
+    },
+  );
 
   test('clearing account state removes cached fleet data and filters', () {
     final controller = HomeFleetController(repository: _FakeRepository());
@@ -336,13 +460,36 @@ class _FakeRepository implements HomeFleetRepository {
   String? lastSearch;
   String? lastCategoryId;
   String? lastStatus;
+  int vehicleCalls = 0;
+  int statsCalls = 0;
+  int categoryCalls = 0;
+  bool failStats = false;
+  bool failCategories = false;
+
+  void resetCalls() {
+    vehicleCalls = 0;
+    statsCalls = 0;
+    categoryCalls = 0;
+  }
 
   @override
-  Future<List<VehicleCategory>> fetchCategories() async => const [];
+  Future<List<VehicleCategory>> fetchCategories() async {
+    categoryCalls++;
+    if (failCategories) throw Exception('categories unavailable');
+    return const [];
+  }
 
   @override
-  Future<VehicleStats> fetchVehicleStats() async =>
-      const VehicleStats(total: 12, available: 7, rented: 3, maintenance: 2);
+  Future<VehicleStats> fetchVehicleStats() async {
+    statsCalls++;
+    if (failStats) throw Exception('stats unavailable');
+    return const VehicleStats(
+      total: 12,
+      available: 7,
+      rented: 3,
+      maintenance: 2,
+    );
+  }
 
   @override
   Future<VehicleListPage> fetchVehicles({
@@ -352,6 +499,7 @@ class _FakeRepository implements HomeFleetRepository {
     String? categoryId,
     String? status,
   }) async {
+    vehicleCalls++;
     lastSearch = search;
     lastCategoryId = categoryId;
     lastStatus = status;
@@ -366,6 +514,46 @@ class _FakeRepository implements HomeFleetRepository {
     );
   }
 }
+
+class _StaleSearchRepository extends _FakeRepository {
+  final slowPage = Completer<VehicleListPage>();
+
+  @override
+  Future<VehicleListPage> fetchVehicles({
+    required int page,
+    required int limit,
+    String? search,
+    String? categoryId,
+    String? status,
+  }) {
+    vehicleCalls++;
+    if (search == 'slow') return slowPage.future;
+    if (search == 'latest') return Future.value(_pageFor('latest-car'));
+    return Future.value(_pageFor('initial-car'));
+  }
+}
+
+VehicleListPage _pageFor(String id) => VehicleListPage(
+  vehicles: [
+    VehicleListItem(
+      id: id,
+      brand: 'Toyota',
+      model: id,
+      year: 2024,
+      registrationNumber: 'ABC-1234',
+      categoryName: 'Sedan',
+      dailyRate: 45,
+      status: 'AVAILABLE',
+      photos: const [],
+    ),
+  ],
+  pagination: const VehiclePagination(
+    page: 1,
+    limit: 5,
+    total: 1,
+    totalPages: 1,
+  ),
+);
 
 class _FakeDetailsRepository implements VehicleDetailsRepository {
   @override

@@ -13,10 +13,17 @@ class HomeFleetController extends ChangeNotifier {
 
   final HomeFleetRepository repository;
   int _requestId = 0;
+  int _accountGeneration = 0;
+  int _statsRequestId = 0;
+  Future<void>? _statsFuture;
+  Future<List<VehicleCategory>>? _categoriesFuture;
+  bool _categoriesLoaded = false;
   bool _correctEmptyPageAfterLoad = false;
   final Map<String, _ArchivedVehicleRecord> _archivedVehicles = {};
   bool loading = false;
   Object? error;
+  Object? statsError;
+  Object? categoriesError;
   VehicleStats? stats;
   List<VehicleListItem> vehicles = const [];
   List<VehicleCategory> categories = const [];
@@ -28,54 +35,103 @@ class HomeFleetController extends ChangeNotifier {
   String? status;
 
   bool get requiresSignIn =>
-      error is Exception && _hasUnauthorizedStatus(error);
+      _isUnauthorized(error) ||
+      _isUnauthorized(statsError) ||
+      _isUnauthorized(categoriesError);
 
   bool get hasActiveFilters =>
       search.isNotEmpty || categoryId != null || status != null;
 
-  Future<void> load() async {
+  Future<void> refresh() => load();
+
+  Future<void> load({bool refreshStats = true}) async {
     final requestId = ++_requestId;
     loading = true;
     error = null;
     notifyListeners();
-    try {
-      final statsRequest = repository.fetchVehicleStats();
-      final categoriesRequest = repository.fetchCategories();
-      var vehiclesRequest = _fetchCurrentPage();
-      final results = await Future.wait<Object>([
-        statsRequest,
-        categoriesRequest,
-        vehiclesRequest,
-      ]);
-      if (requestId != _requestId) return;
+    final tasks = <Future<void>>[_loadVehicles(requestId), _loadCategories()];
+    if (refreshStats) {
+      tasks.add(_refreshStats());
+    } else {
+      final pending = _statsFuture;
+      if (pending != null) tasks.add(pending);
+    }
+    await Future.wait(tasks);
+    if (requestId != _requestId) return;
+    _correctEmptyPageAfterLoad = false;
+    loading = false;
+    notifyListeners();
+  }
 
-      final pageResult = results[2] as VehicleListPage;
+  Future<void> _loadVehicles(int requestId) async {
+    try {
+      var pageResult = await _fetchCurrentPage();
+      if (requestId != _requestId) return;
       _applyPage(pageResult);
       final lastPage = totalPages < 1 ? 1 : totalPages;
       if (page > lastPage) {
         page = lastPage;
-        vehiclesRequest = _fetchCurrentPage();
-        final correctedPage = await vehiclesRequest;
+        pageResult = await _fetchCurrentPage();
         if (requestId != _requestId) return;
-        _applyPage(correctedPage);
+        _applyPage(pageResult);
       }
       while (_correctEmptyPageAfterLoad && page > 1 && vehicles.isEmpty) {
         page--;
-        final previousPage = await _fetchCurrentPage();
+        pageResult = await _fetchCurrentPage();
         if (requestId != _requestId) return;
-        _applyPage(previousPage);
+        _applyPage(pageResult);
       }
-      stats = results[0] as VehicleStats;
-      categories = results[1] as List<VehicleCategory>;
     } on Exception catch (loadError) {
       if (requestId == _requestId) error = loadError;
-    } finally {
-      if (requestId == _requestId) {
-        _correctEmptyPageAfterLoad = false;
-        loading = false;
-        notifyListeners();
-      }
     }
+  }
+
+  Future<void> _loadCategories() async {
+    if (_categoriesLoaded) return;
+    final generation = _accountGeneration;
+    late final Future<List<VehicleCategory>> request;
+    try {
+      request = _categoriesFuture ??= repository.fetchCategories();
+    } on Exception catch (loadError) {
+      if (generation == _accountGeneration) categoriesError = loadError;
+      return;
+    }
+    try {
+      final result = await request;
+      if (generation != _accountGeneration ||
+          !identical(_categoriesFuture, request)) {
+        return;
+      }
+      categories = List.unmodifiable(result);
+      categoriesError = null;
+      _categoriesLoaded = true;
+    } on Exception catch (loadError) {
+      if (generation == _accountGeneration) categoriesError = loadError;
+    } finally {
+      if (identical(_categoriesFuture, request)) _categoriesFuture = null;
+    }
+  }
+
+  Future<void> _refreshStats() {
+    final pending = _statsFuture;
+    if (pending != null) return pending;
+
+    final generation = _accountGeneration;
+    final requestId = ++_statsRequestId;
+    final request = Future<void>.microtask(() async {
+      try {
+        final result = await repository.fetchVehicleStats();
+        if (generation != _accountGeneration) return;
+        stats = result;
+        statsError = null;
+      } on Exception catch (loadError) {
+        if (generation == _accountGeneration) statsError = loadError;
+      } finally {
+        if (requestId == _statsRequestId) _statsFuture = null;
+      }
+    });
+    _statsFuture = request;
+    return request;
   }
 
   Future<void> setSearch(String value) async {
@@ -83,28 +139,28 @@ class HomeFleetController extends ChangeNotifier {
     if (search == nextSearch) return;
     search = nextSearch;
     page = 1;
-    await load();
+    await load(refreshStats: false);
   }
 
   Future<void> setCategory(String? value) async {
     if (categoryId == value) return;
     categoryId = value;
     page = 1;
-    await load();
+    await load(refreshStats: false);
   }
 
   Future<void> setStatus(String? value) async {
     if (status == value) return;
     status = value;
     page = 1;
-    await load();
+    await load(refreshStats: false);
   }
 
   Future<void> setPage(int value) async {
     final target = value.clamp(1, totalPages < 1 ? 1 : totalPages).toInt();
     if (page == target || loading) return;
     page = target;
-    await load();
+    await load(refreshStats: false);
   }
 
   Future<void> resetFilters() async {
@@ -112,15 +168,22 @@ class HomeFleetController extends ChangeNotifier {
     categoryId = null;
     status = null;
     page = 1;
-    await load();
+    await load(refreshStats: false);
   }
 
   void clearAccountState() {
     _requestId++;
+    _accountGeneration++;
+    _statsRequestId++;
+    _statsFuture = null;
+    _categoriesFuture = null;
+    _categoriesLoaded = false;
     _correctEmptyPageAfterLoad = false;
     _archivedVehicles.clear();
     loading = false;
     error = null;
+    statsError = null;
+    categoriesError = null;
     stats = null;
     vehicles = const [];
     categories = const [];
@@ -188,6 +251,9 @@ class HomeFleetController extends ChangeNotifier {
 
   bool _hasUnauthorizedStatus(Object? value) =>
       value is ApiException && value.statusCode == 401;
+
+  bool _isUnauthorized(Object? value) =>
+      value is Exception && _hasUnauthorizedStatus(value);
 }
 
 class _ArchivedVehicleRecord {
