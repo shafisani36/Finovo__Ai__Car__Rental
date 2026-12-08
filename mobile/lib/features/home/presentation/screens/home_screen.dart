@@ -71,7 +71,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openAddCar() async {
     final Widget page = _apiClient.hasSession
         ? VehicleInfoScreen(draft: AddVehicleDraft())
-        : const StaffLoginScreen();
+        : StaffLoginScreen(client: _apiClient);
     final result = await Navigator.push<bool>(
       context,
       CupertinoPageRoute<bool>(
@@ -93,7 +93,8 @@ class _HomeScreenState extends State<HomeScreen> {
       final result = await Navigator.push<bool>(
         context,
         CupertinoPageRoute<bool>(
-          builder: (_) => const StaffLoginScreen(continueToAddVehicle: false),
+          builder: (_) =>
+              StaffLoginScreen(continueToAddVehicle: false, client: _apiClient),
         ),
       );
       if (mounted) {
@@ -122,6 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
       CupertinoPageRoute<void>(
         builder: (_) => StaffLoginScreen(
           continueToAddVehicle: false,
+          client: _apiClient,
           onSignedIn: () {
             navigator.pushAndRemoveUntil<void>(
               CupertinoPageRoute<void>(builder: (_) => const HomeScreen()),

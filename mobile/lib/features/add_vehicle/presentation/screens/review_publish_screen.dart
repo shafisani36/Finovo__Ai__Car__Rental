@@ -2,35 +2,56 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rental_car/app/theme/app_colors.dart';
 import 'package:rental_car/app/theme/app_text_theme.dart';
 import 'package:rental_car/core/network/api_client.dart';
+import 'package:rental_car/core/widgets/custom_confirmation_dialog.dart';
 import 'package:rental_car/features/add_vehicle/data/add_vehicle_repository.dart';
 import 'package:rental_car/features/add_vehicle/models/add_vehicle_draft.dart';
 import 'package:rental_car/features/add_vehicle/models/edit_vehicle_payload.dart';
 import 'package:rental_car/features/add_vehicle/presentation/widgets/form_card.dart';
+import 'package:rental_car/features/auth/presentation/staff_login_screen.dart';
 
 import '../widgets/add_vehicle_scaffold.dart';
 
 class ReviewPublishScreen extends StatefulWidget {
-  const ReviewPublishScreen({super.key, required this.draft});
+  const ReviewPublishScreen({
+    super.key,
+    required this.draft,
+    this.client,
+    this.repository,
+  });
 
   final AddVehicleDraft draft;
+  final ApiClient? client;
+  final AddVehicleRepository? repository;
 
   @override
   State<ReviewPublishScreen> createState() => _ReviewPublishScreenState();
 }
 
 class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
-  final _repository = AddVehicleRepository();
+  late final ApiClient _client = widget.client ?? apiClient;
+  late final AddVehicleRepository _repository =
+      widget.repository ?? AddVehicleRepository(client: _client);
   bool _isSubmitting = false;
+  bool _confirmAccountBeforeRetry = false;
 
   Future<void> _publish() async {
     if (_isSubmitting) return;
-    if (!apiClient.hasSession) {
-      _showMessage(
-        widget.draft.isEdit
-            ? 'Your staff session has ended. Sign in again to save changes.'
-            : 'Your staff session has ended. Sign in again to publish.',
-      );
+    if (!_client.hasSession) {
+      _showSessionExpiredBanner();
       return;
+    }
+
+    if (_confirmAccountBeforeRetry) {
+      final confirmed = await showCustomConfirmationDialog(
+        context,
+        title: 'Confirm staff account',
+        message:
+            'The signed-in account may be different. Continue with this '
+            'existing vehicle draft and its photos?',
+        confirmLabel: 'Continue with draft',
+      );
+      if (!mounted || !confirmed) return;
+      _confirmAccountBeforeRetry = false;
     }
 
     setState(() => _isSubmitting = true);
@@ -53,13 +74,13 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
               buildEditVehiclePayload(draft),
             )
           : await _createVehicle(draft, brand, category.id);
+      if (!mounted || response == null) return;
       if (response['success'] != true || response['vehicle'] is! Map) {
         throw const ApiException(
           'The server did not confirm the vehicle save.',
         );
       }
 
-      if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       final navigator = Navigator.of(context);
       final flowRoute = draft.isEdit
@@ -86,7 +107,12 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
         ),
       );
     } on ApiException catch (error) {
-      if (mounted) _showMessage(error.message);
+      if (!mounted) return;
+      if (error.statusCode == 401 || !_client.hasSession) {
+        _showSessionExpiredBanner();
+      } else {
+        _showMessage(error.message);
+      }
     } on FormatException catch (error) {
       if (mounted) _showMessage(error.message);
     } finally {
@@ -94,13 +120,14 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
     }
   }
 
-  Future<Map<String, dynamic>> _createVehicle(
+  Future<Map<String, dynamic>?> _createVehicle(
     AddVehicleDraft draft,
     String brand,
     String categoryId,
   ) async {
     final uploadedPhotos = draft.uploadedPhotos ??= await _repository
         .uploadPhotos(draft.photos);
+    if (!mounted) return null;
     final weeklyRate = draft.weeklyRate.trim().isEmpty
         ? null
         : double.parse(draft.weeklyRate.trim());
@@ -128,6 +155,20 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
       notes: draft.notes.trim().isEmpty ? null : draft.notes.trim(),
       photos: uploadedPhotos,
     );
+  }
+
+  Future<void> _openSignIn() async {
+    ScaffoldMessenger.of(context).hideCurrentMaterialBanner();
+    final signedIn = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) =>
+            StaffLoginScreen(continueToAddVehicle: false, client: _client),
+      ),
+    );
+    if (!mounted) return;
+    if (signedIn == true && _client.hasSession) {
+      _confirmAccountBeforeRetry = true;
+    }
   }
 
   Future<void> _cancel() async {
@@ -178,6 +219,23 @@ class _ReviewPublishScreenState extends State<ReviewPublishScreen> {
   void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: Colors.red.shade700),
+    );
+  }
+
+  void _showSessionExpiredBanner() {
+    final messenger = ScaffoldMessenger.of(context)
+      ..hideCurrentMaterialBanner();
+    messenger.showMaterialBanner(
+      MaterialBanner(
+        content: Text(
+          widget.draft.isEdit
+              ? 'Your staff session expired. Sign in to save your changes.'
+              : 'Your staff session expired. Sign in to publish this vehicle.',
+        ),
+        actions: [
+          TextButton(onPressed: _openSignIn, child: const Text('Sign in')),
+        ],
+      ),
     );
   }
 

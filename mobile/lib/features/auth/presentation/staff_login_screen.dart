@@ -13,10 +13,12 @@ class StaffLoginScreen extends StatefulWidget {
     super.key,
     this.continueToAddVehicle = true,
     this.onSignedIn,
+    this.client,
   });
 
   final bool continueToAddVehicle;
   final VoidCallback? onSignedIn;
+  final ApiClient? client;
 
   @override
   State<StaffLoginScreen> createState() => _StaffLoginScreenState();
@@ -40,7 +42,7 @@ class _StaffLoginScreenState extends State<StaffLoginScreen> {
     if (_isSubmitting || !(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _isSubmitting = true);
     try {
-      await AuthRepository().signIn(
+      await AuthRepository(client: widget.client).signIn(
         email: _emailController.text,
         password: _passwordController.text,
       );
