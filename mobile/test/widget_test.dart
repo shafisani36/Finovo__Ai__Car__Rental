@@ -87,4 +87,27 @@ void main() {
     expect(find.text('Light mode'), findsOneWidget);
     expect(find.text('Log out'), findsOneWidget);
   });
+
+  testWidgets('shows startup errors and retries initialization', (
+    WidgetTester tester,
+  ) async {
+    var retried = false;
+    await tester.pumpWidget(
+      RentalCar(
+        startupError: 'Backend URL is not configured.',
+        onRetry: () async {
+          retried = true;
+        },
+      ),
+    );
+
+    expect(find.text('Backend URL is not configured.'), findsOneWidget);
+    expect(find.text('Unable to start the app'), findsOneWidget);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(retried, isTrue);
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
 }

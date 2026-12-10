@@ -16,6 +16,15 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+class BackendUrlNotConfiguredException implements Exception {
+  const BackendUrlNotConfiguredException();
+
+  @override
+  String toString() =>
+      'Backend URL is not configured. Set FINOVO_API_BASE_URL to an HTTPS URL '
+      'and rebuild the release app.';
+}
+
 abstract interface class SessionStorage {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
@@ -42,20 +51,25 @@ class ApiClient {
   ApiClient({http.Client? client, Uri? baseUri, SessionStorage? sessionStorage})
     : _httpClient = client ?? http.Client(),
       _sessionStorage = sessionStorage ?? const _FlutterSecureSessionStorage(),
-      _baseUri =
-          baseUri ??
-          Uri.parse(
-            const String.fromEnvironment(
-              'FINOVO_API_BASE_URL',
-              defaultValue: 'http://localhost:5000/api/v1',
-            ),
-          ) {
+      _baseUri = baseUri ?? _defaultBaseUri() {
     if (_baseUri.scheme != 'http' && _baseUri.scheme != 'https') {
       throw ArgumentError.value(_baseUri, 'baseUri', 'Must use HTTP or HTTPS.');
     }
     if (kReleaseMode && _baseUri.scheme != 'https') {
       throw StateError('FINOVO_API_BASE_URL must use HTTPS in release builds.');
     }
+  }
+
+  static Uri _defaultBaseUri() {
+    const configuredUrl = String.fromEnvironment(
+      'FINOVO_API_BASE_URL',
+      defaultValue: '',
+    );
+    if (configuredUrl.isEmpty) {
+      if (kReleaseMode) throw const BackendUrlNotConfiguredException();
+      return Uri.parse('http://localhost:5000/api/v1');
+    }
+    return Uri.parse(configuredUrl);
   }
 
   final http.Client _httpClient;
